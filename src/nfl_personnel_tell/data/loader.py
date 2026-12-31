@@ -72,11 +72,18 @@ class NflverseLoader:
         dataset: str,
         seasons: int | Iterable[int] | None = None,
         weeks: tuple[int, int] | None = None,
+        *,
+        refresh: bool | None = None,
+        allow_missing: bool | None = None,
     ) -> pl.DataFrame:
         assert_nflverse_only(dataset)
         spec = DATASETS[dataset]
+        skip_missing = (
+            dataset in {"participation", "ftn_charting"} if allow_missing is None else allow_missing
+        )
+        use_refresh = self.refresh if refresh is None else refresh
         if dataset == "players":
-            frame = self._load_one(dataset, None, seasons=None)
+            frame = self._load_one(dataset, None, seasons=None, refresh=use_refresh)
             assert_nflverse_only(dataset, frame.columns)
             return frame
 
@@ -89,13 +96,13 @@ class NflverseLoader:
             if spec.min_season is not None and season < spec.min_season:
                 continue
             try:
-                frames.append(self._load_one(dataset, season, seasons=season))
+                frames.append(self._load_one(dataset, season, seasons=season, refresh=use_refresh))
             except CacheMissError:
-                if dataset in {"participation", "ftn_charting"}:
+                if skip_missing:
                     continue
                 raise
             except Exception as exc:  # delayed participation / missing release
-                if dataset in {"participation", "ftn_charting"}:
+                if skip_missing:
                     continue
                 raise RuntimeError(f"Failed to load {dataset} {season}: {exc}") from exc
         if not frames:
@@ -110,8 +117,10 @@ class NflverseLoader:
         season: int | None,
         *,
         seasons: int | None,
+        refresh: bool | None = None,
     ) -> pl.DataFrame:
-        if not self.refresh and self.cache.exists(dataset, season):
+        use_refresh = self.refresh if refresh is None else refresh
+        if not use_refresh and self.cache.exists(dataset, season):
             return self.cache.read(dataset, season)
         if self.offline:
             raise CacheMissError(f"Offline mode: missing cache for {dataset} season={season}")

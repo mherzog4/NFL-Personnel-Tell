@@ -95,6 +95,8 @@ class SnapshotInfo(BaseModel):
     testing_family: str = ""
     tell_count: int = 0
     source: str = "nflverse"
+    partial: bool = False
+    data_mode: str = "complete"
 
 
 class AttributionBlock(BaseModel):
@@ -125,6 +127,8 @@ class ExplorerManifest(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
     demo: bool = False
     demo_note: str | None = None
+    partial: bool = False
+    data_mode: str = "complete"
 
 
 class TeamChunk(BaseModel):

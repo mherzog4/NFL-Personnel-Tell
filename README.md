@@ -19,6 +19,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
            →  brief/ (`nfl-tell brief`: 1-page MD/HTML/PDF + citations CSV)
            →  explorer/ + web/ (`nfl-tell explorer-export`: static JSON + Vite explorer)
            →  cards/ (`nfl-tell card`: square/portrait PNG + alt text + draft caption)
+           →  refresh/ (`nfl-tell refresh`: weekly in-season nflverse pipeline)
 ```
 
 | Module | Role |
@@ -31,6 +32,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
 | `explorer/` | Chunked static snapshot exporter for the public web explorer. |
 | `web/` | Vite + React explorer: 32 teams, shareable filters, citation drill-down. |
 | `cards/` | Static X/Twitter cards for one validated tell. Draft caption only; never publishes. |
+| `refresh/` | Weekly current-season ingest, delayed-source handling, 32-team scan, briefs, and atomic snapshot promotion. |
 
 ## Quickstart
 
@@ -117,6 +119,29 @@ Default public cards use nflverse only. A local mixed-source note may be passed
 with `--private-note`; that path stays gitignored and the card is refused unless
 the note and the rendered card include the exact credit `per @FantasyPtsData`.
 
+Refresh the current season after nflverse updates `ftn_charting` and
+`participation`. The command compares checksums and week coverage against the
+previous manifest, rebuilds features, reruns the 32-team Bayesian + BH-FDR scan,
+writes upcoming-matchup briefs, and atomically promotes an explorer snapshot
+only after schema, coverage, citation, licensing, and data-boundary checks pass.
+
+```bash
+uv run nfl-tell refresh
+uv run nfl-tell refresh --season 2025 --week 8 --dry-run
+uv run nfl-tell refresh --allow-partial
+uv run nfl-tell refresh --offline --snapshot-dir snapshots
+```
+
+By default the pipeline waits until both participation and FTN charting cover
+the latest completed week. `--allow-partial` publishes an FTN-only snapshot when
+participation lags, labels briefs and the explorer snapshot as partial, and
+never invents personnel or participation values. Unchanged inputs are a no-op.
+Failed validation leaves the previous successful snapshot in place. Snapshots
+and run summaries are written under `snapshots/` and are not committed. The
+GitHub Actions workflow `.github/workflows/weekly-refresh.yml` runs Tuesday
+morning ET with Tuesday afternoon and Wednesday retries, plus manual dispatch.
+It never posts to X or sends external messages.
+
 
 ## Statistical methodology
 
@@ -184,5 +209,5 @@ network.
 
 Included: ingestion, feature builder, statistical engine, scanner, CLI
 exports, the live-data Hollins benchmark / 32-team audit, the 1-page weekly
-coach-ready brief generator, the public personnel-tell explorer, and
-zero-slop X/Twitter visual cards. In-season automation is a later deliverable.
+coach-ready brief generator, the public personnel-tell explorer, zero-slop
+X/Twitter visual cards, and the weekly in-season nflverse refresh pipeline.

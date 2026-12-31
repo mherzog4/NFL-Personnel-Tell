@@ -25,3 +25,46 @@ jobs:
         run: uv run pytest
         env:
           NFL_PERSONNEL_TELL_OFFLINE: "1"
+      - name: Data boundary
+        run: uv run nfl-tell check-boundary --root .
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Typecheck and unit tests
+        run: npm run typecheck && npm test
+      - name: Production build
+        run: npm run build
+      - name: Dist data boundary
+        working-directory: .
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          markers = ("1read%", "twt%", "ryoe/att", "fantasy points", "fantasypoints", "fantasy_points", "fantasy-points")
+          roots = [Path("web/dist"), Path("web/public"), Path("web/src")]
+          violations = []
+          for root in roots:
+              if not root.exists():
+                  continue
+              for path in root.rglob("*"):
+                  if not path.is_file():
+                      continue
+                  text = path.read_text(errors="ignore").lower()
+                  for marker in markers:
+                      if marker in text:
+                          violations.append(f"{path}: {marker}")
+          if violations:
+              raise SystemExit("Data-boundary violations:\n" + "\n".join(violations))
+          print("Web data boundary clean")
+          PY

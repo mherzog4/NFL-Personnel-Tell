@@ -29,6 +29,12 @@ out/
 outputs/
 briefs/
 
+# Web explorer
+web/node_modules/
+web/dist/
+web/coverage/
+web/.vite/
+
 # Private / non-nflverse work — never commit
 private/
 **/fantasy_points*

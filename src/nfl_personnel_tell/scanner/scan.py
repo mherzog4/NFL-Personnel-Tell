@@ -413,8 +413,13 @@ def scan_features(
         checked = apply_filters(tell, config)
         if checked.n > 0:
             eligible = cue_df.filter(pl.col(target_col).is_not_null())
-            checked.citations = _citations(eligible)
-            checked.counterexamples = _citations(cue_df.filter(pl.col(target_col) == fail_value))
+            # Keep every film citation on surfaced tells. Cap rejected rows so a
+            # 32-team league scan does not materialize 100k full play lists.
+            cite_limit = None if checked.surfaced else 12
+            checked.citations = _citations(eligible, limit=cite_limit)
+            checked.counterexamples = _citations(
+                cue_df.filter(pl.col(target_col) == fail_value), limit=12
+            )
         else:
             checked.citations = []
             checked.counterexamples = []

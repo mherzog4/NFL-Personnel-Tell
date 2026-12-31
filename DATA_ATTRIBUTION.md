@@ -50,7 +50,8 @@ products that include FTN or 2023+ participation fields inherit CC-BY-SA 4.0.
 
 ## Data boundary
 
-- Public repo, CLI exports, and any future public app or API: nflverse only.
+- Public repo, CLI exports, the static explorer snapshot, and any public app or API: nflverse only.
+- The explorer snapshot in `web/public/data/` is a derived nflverse product. Because it adapts FTN charting and 2023+ participation, it is released under CC-BY-SA 4.0 with the attribution in `manifest.json`.
 - Optional private work belongs in the gitignored `private/` directory and must
   never be committed.
 - The loader allowlists the seven nflverse tables above and rejects other

@@ -86,6 +86,7 @@ def make_feature_row(
         "n_wr": 3,
         "n_ol": 5,
         "valid_11": True,
+        "lineup_known": True,
         "offense_player_ids": _ids(hollins_on) if team == "NE" else _ids(False),
         "offense_positions": _positions(),
         "offense_names": _names(hollins_on) if team == "NE" else _names(False),

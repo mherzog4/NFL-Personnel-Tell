@@ -142,3 +142,43 @@ def test_feature_builder_hollins_filter_and_no_leakage() -> None:
     assert without_hollins.height == 1
     assert without_hollins["play_id"][0] == 1
     assert features["target_pass"].to_list() == [1, 0]
+
+
+def test_unknown_lineup_is_kept_for_charting_cues() -> None:
+    rows = [
+        _joined_row(
+            play_id=11,
+            n_offense=None,
+            offense_players=None,
+            offense_positions=None,
+            offense_personnel=None,
+            offense_formation=None,
+            is_motion=True,
+        )
+    ]
+    features = build_feature_table(pl.DataFrame(rows))
+    assert features.height == 1
+    assert features["lineup_known"][0] is False
+    assert features["is_motion"][0] is True
+    assert features["target_pass"][0] == 1
+
+
+def test_rosters_fill_missing_positions_for_skill_players() -> None:
+    row = _joined_row(
+        offense_positions=None,
+        offense_players="ol1;ol2;ol3;ol4;ol5;qb;rb;te;wr1;wr2;wr3",
+        offense_names=None,
+    )
+    rosters = pl.DataFrame(
+        {
+            "season": [2023] * 11,
+            "week": [1] * 11,
+            "team": ["NE"] * 11,
+            "gsis_id": ["ol1", "ol2", "ol3", "ol4", "ol5", "qb", "rb", "te", "wr1", "wr2", "wr3"],
+            "position": ["C", "G", "G", "T", "T", "QB", "RB", "TE", "WR", "WR", "WR"],
+            "full_name": ["OL1", "OL2", "OL3", "OL4", "OL5", "QB", "RB", "TE", "WR1", "WR2", "WR3"],
+        }
+    )
+    features = build_feature_table(pl.DataFrame([row]), rosters_weekly=rosters)
+    assert features["personnel_group"][0] == "11"
+    assert features["offense_positions"][0][6] == "RB"

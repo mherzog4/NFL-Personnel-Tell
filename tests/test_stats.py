@@ -7,7 +7,7 @@ import math
 from nfl_personnel_tell.stats.engine import evaluate_counts
 from nfl_personnel_tell.stats.fdr import benjamini_hochberg
 from nfl_personnel_tell.stats.shrinkage import shrink_rate
-from nfl_personnel_tell.stats.tests import binomial_p_value
+from nfl_personnel_tell.stats.tests import binomial_p_value, two_sample_p_value
 
 
 def test_small_sample_six_of_seven_is_shrunk_toward_baseline() -> None:
@@ -50,7 +50,7 @@ def test_hollins_style_54_of_56_is_extreme() -> None:
     assert stats["raw_rate"] == 54 / 56
     assert stats["shrunk_rate"] > 0.80
     assert stats["shrunk_rate"] > stats["team_baseline"] + 0.20
-    assert stats["p_value"] < 1e-8
+    assert stats["p_value"] < 1e-7
     q_values = benjamini_hochberg([stats["p_value"], 0.4, 0.2, 0.8, 0.5])
     assert q_values[0] < 1e-6
 
@@ -73,3 +73,12 @@ def test_benjamini_hochberg_ties_are_monotone() -> None:
 
 def test_binomial_p_value_zero_n() -> None:
     assert binomial_p_value(0, 0, 0.55) == 1.0
+
+
+def test_fisher_accounts_for_complement_uncertainty() -> None:
+    # 21/22 vs 37/48 is not extreme once both samples are treated as estimated.
+    p_fisher = two_sample_p_value(21, 22, 37, 48)
+    p_one_sample = binomial_p_value(21, 22, 37 / 48)
+    assert p_fisher > 0.05
+    assert p_fisher > p_one_sample
+    assert two_sample_p_value(10, 10, 0, 0) == 1.0

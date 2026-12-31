@@ -87,6 +87,27 @@ def test_cache_roundtrip_and_offline_miss(tmp_path: Path) -> None:
         loader.load_dataset("pbp", 2022)
 
 
+def test_offline_optional_participation_miss_does_not_abort(tmp_path: Path) -> None:
+    cache = ParquetCache(tmp_path)
+    cache.write("pbp", 2025, pl.DataFrame({"game_id": ["g"], "play_id": [1], "week": [1]}))
+    cache.write(
+        "participation",
+        2025,
+        pl.DataFrame({"nflverse_game_id": ["g"], "play_id": [1], "offense_players": ["a"]}),
+    )
+
+    def boom(_seasons: object) -> pl.DataFrame:
+        raise AssertionError("network fetch should not run")
+
+    loader = NflverseLoader(
+        tmp_path,
+        offline=True,
+        fetchers={"pbp": boom, "participation": boom, "players": boom},
+    )
+    part = loader.load_dataset("participation", [2025, 2026])
+    assert part.height == 1
+
+
 def test_interrupted_cache_write_does_not_clobber(tmp_path: Path) -> None:
     cache = ParquetCache(tmp_path)
     original = pl.DataFrame({"x": [1]})

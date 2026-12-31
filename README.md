@@ -62,9 +62,10 @@ uv run nfl-personnel-tell scan --from-features out/features.parquet --team NE --
    league situational rate → team situational rate → cue rate. Prior strength is
    estimated by method of moments with safeguards. Small samples such as 6-for-7
    shrink toward the team baseline.
-4. **Testing.** Two-sided exact binomial test of the cue count against the
-   complementary team baseline. Benjamini-Hochberg FDR is applied to the
-   complete predeclared family, default `q <= 0.05`.
+4. **Testing.** Two-sided Fisher exact test of cue counts versus complementary
+   plays, so uncertainty in both samples is counted. Shrinkage is used for
+   effect estimation. Benjamini-Hochberg FDR is applied to the complete
+   predeclared family, default `q <= 0.05`.
 5. **Filters.** Configurable minimum `n`, minimum games, minimum lift, and a
    95% credible interval that excludes the team baseline. Candidates without
    film citations are withheld.

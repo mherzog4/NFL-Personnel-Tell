@@ -28,6 +28,7 @@ FEATURE_COLUMNS = [
     "n_wr",
     "n_ol",
     "valid_11",
+    "lineup_known",
     "offense_player_ids",
     "offense_positions",
     "offense_names",
@@ -127,10 +128,65 @@ def _formation_expr(frame: pl.DataFrame) -> pl.Expr:
     return base.alias("formation")
 
 
+def _roster_lookup(
+    rosters: pl.DataFrame | None,
+) -> dict[tuple[int, int, str, str], tuple[str, str]]:
+    lookup: dict[tuple[int, int, str, str], tuple[str, str]] = {}
+    if rosters is None or rosters.is_empty():
+        return lookup
+    id_col = "gsis_id" if "gsis_id" in rosters.columns else None
+    if id_col is None:
+        return lookup
+    pos_col = "position" if "position" in rosters.columns else None
+    name_col = "full_name" if "full_name" in rosters.columns else None
+    for row in rosters.iter_rows(named=True):
+        player_id = row.get(id_col)
+        season = row.get("season")
+        week = row.get("week")
+        team = row.get("team")
+        if not player_id or season is None or week is None or not team:
+            continue
+        pos = str(row.get(pos_col) or "") if pos_col else ""
+        name = str(row.get(name_col) or "") if name_col else ""
+        lookup[(int(season), int(week), str(team), str(player_id))] = (pos, name)
+    return lookup
+
+
+def _fill_from_rosters(
+    ids: list[str],
+    positions: list[str],
+    names: list[str],
+    lookup: dict[tuple[int, int, str, str], tuple[str, str]],
+    *,
+    season: int | None,
+    week: int | None,
+    team: str | None,
+) -> tuple[list[str], list[str]]:
+    if not ids or season is None or week is None or not team or not lookup:
+        return positions, names
+    filled_pos = list(positions)
+    filled_names = list(names)
+    if len(filled_pos) < len(ids):
+        filled_pos.extend([""] * (len(ids) - len(filled_pos)))
+    if len(filled_names) < len(ids):
+        filled_names.extend([""] * (len(ids) - len(filled_names)))
+    for idx, player_id in enumerate(ids):
+        info = lookup.get((int(season), int(week), str(team), player_id))
+        if not info:
+            continue
+        pos, name = info
+        if not filled_pos[idx] and pos:
+            filled_pos[idx] = pos
+        if not filled_names[idx] and name:
+            filled_names[idx] = name
+    return filled_pos, filled_names
+
+
 def build_feature_table(
     joined: pl.DataFrame,
     *,
     require_11: bool = True,
+    rosters_weekly: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
     """Return one eligible snap per game_id + play_id with pre-snap features."""
 
@@ -141,6 +197,7 @@ def build_feature_table(
     if frame.is_empty():
         return frame
 
+    roster_lookup = _roster_lookup(rosters_weekly)
     personnel_rows = []
     player_id_rows: list[list[str]] = []
     position_rows: list[list[str]] = []
@@ -151,9 +208,18 @@ def build_feature_table(
             row.get("offense_positions"),
             row.get("offense_names"),
         )
+        positions, names = _fill_from_rosters(
+            ids,
+            positions,
+            names,
+            roster_lookup,
+            season=row.get("season"),
+            week=row.get("week"),
+            team=row.get("posteam"),
+        )
         pkg = parse_offense_personnel(
             row.get("offense_personnel"),
-            row.get("offense_positions"),
+            ";".join(positions) if positions else row.get("offense_positions"),
             row.get("n_offense"),
         )
         personnel_rows.append(pkg)
@@ -169,12 +235,14 @@ def build_feature_table(
         pl.Series("n_wr", [p.n_wr for p in personnel_rows]),
         pl.Series("n_ol", [p.n_ol for p in personnel_rows]),
         pl.Series("valid_11", [p.valid_11 for p in personnel_rows]),
+        pl.Series("lineup_known", [p.lineup_known for p in personnel_rows]),
         pl.Series("offense_player_ids", player_id_rows),
         pl.Series("offense_positions_list", position_rows),
         pl.Series("offense_names_list", name_rows),
     )
     if require_11:
-        frame = frame.filter(pl.col("valid_11"))
+        # Drop known non-11 personnel. Keep unknown lineups so FTN/pbp cues still scan.
+        frame = frame.filter(~pl.col("lineup_known") | pl.col("valid_11"))
 
     motion = pl.col("is_motion") if "is_motion" in frame.columns else pl.lit(None).cast(pl.Boolean)
     backfield = (

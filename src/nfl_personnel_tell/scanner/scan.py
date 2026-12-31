@@ -107,7 +107,7 @@ def _skill_player_index(team_df: pl.DataFrame) -> dict[str, dict[str, object]]:
         game_id = row["game_id"]
         for idx, player_id in enumerate(ids):
             pos = positions[idx].upper() if idx < len(positions) else ""
-            if pos and pos not in SKILL_POS:
+            if not pos or pos not in SKILL_POS:
                 continue
             info = counts.setdefault(
                 player_id,
@@ -152,19 +152,41 @@ def _candidate_frames(
             continue
 
         if unit == "offense":
+            lineup = sit.filter(pl.col("valid_11")) if "valid_11" in sit.columns else sit
             for group in PERSONNEL_GROUPS:
-                cue_df = sit.filter(pl.col("personnel_group") == group)
-                comp_df = sit.filter(pl.col("personnel_group") != group)
+                cue_df = lineup.filter(pl.col("personnel_group") == group)
+                comp_df = lineup.filter(pl.col("personnel_group") != group)
                 if cue_df.height:
                     candidates.append(
                         ("personnel", f"personnel_{group}", situation, cue_df, comp_df)
                     )
 
             for formation in FORMATIONS:
-                cue_df = sit.filter(pl.col("formation") == formation)
-                comp_df = sit.filter(
-                    pl.col("formation").is_not_null() & (pl.col("formation") != formation)
-                )
+                if formation == "EMPTY":
+                    known_empty = (
+                        sit.filter(pl.col("is_empty").is_not_null())
+                        if "is_empty" in sit.columns
+                        else sit.head(0)
+                    )
+                    cue_df = (
+                        known_empty.filter(pl.col("is_empty"))
+                        if known_empty.height
+                        else sit.filter(pl.col("formation") == "EMPTY")
+                    )
+                    if cue_df.is_empty():
+                        cue_df = sit.filter(pl.col("formation") == "EMPTY")
+                    comp_df = (
+                        known_empty.filter(~pl.col("is_empty"))
+                        if known_empty.height
+                        else sit.filter(
+                            pl.col("formation").is_not_null() & (pl.col("formation") != "EMPTY")
+                        )
+                    )
+                else:
+                    cue_df = sit.filter(pl.col("formation") == formation)
+                    comp_df = sit.filter(
+                        pl.col("formation").is_not_null() & (pl.col("formation") != formation)
+                    )
                 if cue_df.height:
                     candidates.append(
                         ("formation", f"formation_{formation}", situation, cue_df, comp_df)
@@ -204,6 +226,8 @@ def _candidate_frames(
                 if not appeared:
                     continue
                 eligible_games = sit.filter(pl.col("game_id").is_in(list(appeared)))
+                if "valid_11" in eligible_games.columns:
+                    eligible_games = eligible_games.filter(pl.col("valid_11"))
                 label = info.get("name") or player_id
                 for group in PERSONNEL_GROUPS:
                     pkg = eligible_games.filter(pl.col("personnel_group") == group)
@@ -233,9 +257,10 @@ def _candidate_frames(
                         )
         else:
             # Defensive blitz tells: unit_df is already filtered to defteam == team.
+            lineup = sit.filter(pl.col("valid_11")) if "valid_11" in sit.columns else sit
             for group in PERSONNEL_GROUPS:
-                cue_df = sit.filter(pl.col("personnel_group") == group)
-                comp_df = sit.filter(pl.col("personnel_group") != group)
+                cue_df = lineup.filter(pl.col("personnel_group") == group)
+                comp_df = lineup.filter(pl.col("personnel_group") != group)
                 if cue_df.height:
                     candidates.append(
                         (
@@ -298,7 +323,7 @@ def scan_features(
         max_strength=config.prior_strength_max,
     )
 
-    pending: list[Tell] = []
+    pending: list[tuple[Tell, pl.DataFrame, str]] = []
     skipped_targets: set[str] = set(coverage.skipped_targets)
 
     for team in scan_teams:
@@ -352,19 +377,19 @@ def scan_features(
                         league_strength=league_strength,
                         team_strength=team_strength,
                         citations=_citations(cue_df.filter(pl.col(target_col).is_not_null())),
-                        counterexamples=_citations(
-                            cue_df.filter(pl.col(target_col) == 0), limit=12
-                        ),
+                        counterexamples=[],
                         testing_family=family,
                         family_size=0,
                     )
-                    pending.append(tell)
+                    pending.append((tell, cue_df, target_col))
 
-    q_values = benjamini_hochberg([t.p_value for t in pending]) if pending else []
+    q_values = benjamini_hochberg([item[0].p_value for item in pending]) if pending else []
     evaluated: list[Tell] = []
-    for tell, q_value in zip(pending, q_values, strict=True):
+    for (tell, cue_df, target_col), q_value in zip(pending, q_values, strict=True):
         tell.q_value = q_value
         tell.family_size = len(pending)
+        fail_value = 0 if tell.direction == "high" else 1
+        tell.counterexamples = _citations(cue_df.filter(pl.col(target_col) == fail_value), limit=12)
         evaluated.append(apply_filters(tell, config))
 
     surfaced = [t for t in evaluated if t.surfaced]
@@ -425,14 +450,19 @@ def scan_season(
     refresh: bool = False,
     config: ScanConfig | None = None,
 ) -> tuple[ScanResult, pl.DataFrame]:
-    _bundle, joined, _, coverage = load_season_bundle(
+    bundle, joined, _, coverage = load_season_bundle(
         seasons,
         weeks=weeks,
         cache_dir=cache_dir,
         offline=offline,
         refresh=refresh,
     )
-    features = build_feature_table(joined)
-    season = seasons if isinstance(seasons, int) else (seasons[0] if seasons else None)
+    features = build_feature_table(joined, rosters_weekly=bundle.get("rosters_weekly"))
+    if isinstance(seasons, int):
+        season = seasons
+    elif len(set(seasons)) == 1:
+        season = seasons[0]
+    else:
+        season = None
     result = scan_features(features, teams=teams, season=season, config=config, coverage=coverage)
     return result, features

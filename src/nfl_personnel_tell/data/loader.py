@@ -91,6 +91,8 @@ class NflverseLoader:
             try:
                 frames.append(self._load_one(dataset, season, seasons=season))
             except CacheMissError:
+                if dataset in {"participation", "ftn_charting"}:
+                    continue
                 raise
             except Exception as exc:  # delayed participation / missing release
                 if dataset in {"participation", "ftn_charting"}:

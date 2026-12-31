@@ -75,6 +75,55 @@ def test_citations_match_filtered_snaps_one_for_one(hollins_features: pl.DataFra
     assert len(tell.citations) == expected.height == 56
 
 
+def test_empty_backfield_uses_charted_flag(hollins_features: pl.DataFrame) -> None:
+    extra = hollins_features.head(24).with_columns(
+        pl.lit("SHOTGUN").alias("formation"),
+        pl.lit(True).alias("is_empty"),
+        pl.lit(0).alias("n_offense_backfield"),
+        pl.col("play_id") + 10_000,
+    )
+    features = pl.concat([hollins_features, extra], how="diagonal_relaxed")
+    result = scan_features(
+        features,
+        teams=["NE"],
+        season=2023,
+        config=ScanConfig(min_n=10, min_games=1, min_complement_n=10, min_lift=0.0),
+    )
+    empty_cues = [
+        tell
+        for tell in result.tells + result.rejected
+        if tell.cue == "formation_EMPTY" and tell.team == "NE"
+    ]
+    assert empty_cues
+    assert max(tell.n for tell in empty_cues) >= 10
+
+
+def test_low_rate_counterexamples_are_positive_outcomes(hollins_features: pl.DataFrame) -> None:
+    result = scan_features(hollins_features, teams=["NE"], season=2023)
+    low = [
+        tell
+        for tell in result.tells + result.rejected
+        if tell.direction == "low" and tell.counterexamples
+    ]
+    assert low
+    sample = low[0]
+    cited = {(c.game_id, c.play_id) for c in sample.counterexamples}
+    target_col = {
+        "pass": "target_pass",
+        "screen": "target_screen",
+        "play_action": "target_play_action",
+        "rpo": "target_rpo",
+        "blitz": "target_blitz",
+    }[sample.target]
+    values = [
+        row[target_col]
+        for row in hollins_features.iter_rows(named=True)
+        if (row["game_id"], int(row["play_id"])) in cited
+    ]
+    assert values
+    assert all(v == 1 for v in values)
+
+
 def test_scanner_is_deterministic(hollins_features: pl.DataFrame) -> None:
     a = scan_features(hollins_features, teams=["NE"], season=2023)
     b = scan_features(build_hollins_features(), teams=["NE"], season=2023)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from nfl_personnel_tell.config import ScanConfig
 from nfl_personnel_tell.models import PlayCitation, Tell, TellDimension, TellDirection, TellTarget
 from nfl_personnel_tell.stats.shrinkage import hierarchical_shrink
-from nfl_personnel_tell.stats.tests import binomial_p_value
+from nfl_personnel_tell.stats.tests import two_sample_p_value
 
 
 def evaluate_counts(
@@ -29,10 +29,9 @@ def evaluate_counts(
         league_strength=league_strength,
         team_strength=team_strength,
     )
-    # Test against the complementary raw rate so the null is not circularly shrunk
-    # toward the cue. Fall back to the shrunk team baseline if the complement is empty.
+    # Two-sample exact test: both the cue rate and the complement rate are estimated.
     null_rate = (complement_k / complement_n) if complement_n else team_baseline
-    p_value = binomial_p_value(k, n, null_rate)
+    p_value = two_sample_p_value(k, n, complement_k, complement_n)
     raw_rate = (k / n) if n else float("nan")
     return {
         "raw_rate": raw_rate,

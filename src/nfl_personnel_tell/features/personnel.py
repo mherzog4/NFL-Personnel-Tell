@@ -43,6 +43,7 @@ class PersonnelPackage:
     extra_ol: bool
     nonstandard: bool
     valid_11: bool
+    lineup_known: bool
 
 
 def _split_ids(value: str | None) -> list[str]:
@@ -94,7 +95,14 @@ def package_from_counts(counts: dict[str, int], n_offense: int | None) -> Person
         detail = f"{group}+OL{n_ol}"
     elif nonstandard:
         detail = f"{group}+NONSTD"
-    valid_11 = n_offense == 11 if n_offense is not None else (n_qb + n_ol + n_skill == 11)
+    counted = n_qb + n_ol + n_skill
+    lineup_known = n_offense is not None or counted > 0
+    if n_offense is not None:
+        valid_11 = n_offense == 11
+    elif counted > 0:
+        valid_11 = counted == 11
+    else:
+        valid_11 = False
     return PersonnelPackage(
         group=group,
         detail=detail,
@@ -107,6 +115,7 @@ def package_from_counts(counts: dict[str, int], n_offense: int | None) -> Person
         extra_ol=extra_ol,
         nonstandard=nonstandard,
         valid_11=bool(valid_11),
+        lineup_known=bool(lineup_known),
     )
 
 

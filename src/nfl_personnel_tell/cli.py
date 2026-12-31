@@ -99,7 +99,18 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if args.from_features:
         features = pl.read_parquet(args.from_features)
-        result = scan_features(features, teams=teams, config=config)
+        if args.season and "season" in features.columns:
+            seasons = _parse_seasons(args.season)
+            features = features.filter(pl.col("season").is_in(seasons))
+        if args.weeks and "week" in features.columns:
+            weeks = _parse_weeks(args.weeks)
+            if weeks:
+                features = features.filter(pl.col("week").is_between(weeks[0], weeks[1]))
+        season = None
+        if args.season:
+            parsed = _parse_seasons(args.season)
+            season = parsed[0] if len(set(parsed)) == 1 else None
+        result = scan_features(features, teams=teams, season=season, config=config)
     else:
         if not args.season:
             print("--season is required unless --from-features is set", file=sys.stderr)

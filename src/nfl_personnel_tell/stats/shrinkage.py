@@ -56,7 +56,7 @@ def shrink_rate(
     prior_mean: float,
     prior_strength: float,
     *,
-    ci: float = 0.95,
+    ci: float | None = 0.95,
 ) -> ShrunkRate:
     if n < 0 or k < 0 or k > n:
         raise ValueError("Require 0 <= k <= n")
@@ -67,9 +67,14 @@ def shrink_rate(
     alpha_post = alpha0 + k
     beta_post = beta0 + (n - k)
     shrunk = alpha_post / (alpha_post + beta_post)
-    tail = (1.0 - ci) / 2.0
-    ci_low = float(beta_dist.ppf(tail, alpha_post, beta_post))
-    ci_high = float(beta_dist.ppf(1.0 - tail, alpha_post, beta_post))
+    if ci is None:
+        # Candidates below min_n are rejected before the CI gate; skip ppf.
+        ci_low = 0.0
+        ci_high = 1.0
+    else:
+        tail = (1.0 - ci) / 2.0
+        ci_low = float(beta_dist.ppf(tail, alpha_post, beta_post))
+        ci_high = float(beta_dist.ppf(1.0 - tail, alpha_post, beta_post))
     raw = (k / n) if n else float("nan")
     return ShrunkRate(
         raw_rate=raw,
@@ -93,10 +98,12 @@ def hierarchical_shrink(
     league_n: int,
     league_strength: float,
     team_strength: float,
+    compute_ci: bool = True,
 ) -> tuple[float, float, ShrunkRate]:
     """Pool league → team complement → cue. Returns league, team, cue posterior."""
 
     league_rate = (league_k / league_n) if league_n else 0.5
-    team_post = shrink_rate(team_k, team_n, league_rate, league_strength)
-    cue_post = shrink_rate(cue_k, cue_n, team_post.shrunk_rate, team_strength)
+    ci = 0.95 if compute_ci else None
+    team_post = shrink_rate(team_k, team_n, league_rate, league_strength, ci=ci)
+    cue_post = shrink_rate(cue_k, cue_n, team_post.shrunk_rate, team_strength, ci=ci)
     return float(league_rate), float(team_post.shrunk_rate), cue_post

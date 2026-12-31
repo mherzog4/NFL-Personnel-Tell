@@ -33,6 +33,7 @@ dev = [
 
 [project.scripts]
 nfl-personnel-tell = "nfl_personnel_tell.cli:main"
+nfl-tell = "nfl_personnel_tell.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/mherzog4/NFL-Personnel-Tell"

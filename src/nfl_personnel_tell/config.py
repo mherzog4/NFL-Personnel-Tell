@@ -22,4 +22,5 @@ class ScanConfig(BaseModel):
     prior_strength_max: float = Field(default=120.0, gt=0.0)
     max_player_cues_per_team: int = Field(default=18, ge=1)
     include_interactions: bool = True
+    player_require_appearance: bool = True
     fdr_family: str = "scanned_teams"

@@ -55,6 +55,10 @@ def test_hollins_tell_surfaces_and_fluke_does_not(hollins_features: pl.DataFrame
     ]
     assert rejected_fluke
     assert all(not tell.surfaced for tell in rejected_fluke)
+    sampled = next(tell for tell in rejected_fluke if tell.n == 7)
+    assert sampled.citations
+    assert "missing_citations" not in sampled.rejection_reasons
+    assert sampled.ci_high < 1.0 or sampled.ci_low > 0.0
 
 
 def test_citations_match_filtered_snaps_one_for_one(hollins_features: pl.DataFrame) -> None:

@@ -52,11 +52,19 @@ def add_situation_columns(frame: pl.DataFrame) -> pl.DataFrame:
     """Add deterministic situational buckets used by the scanner."""
 
     cols = frame.columns
-    down = pl.col("down") if "down" in cols else pl.lit(None)
-    ydstogo = pl.col("ydstogo") if "ydstogo" in cols else pl.lit(None)
-    yardline = pl.col("yardline_100") if "yardline_100" in cols else pl.lit(None)
-    diff = pl.col("score_differential") if "score_differential" in cols else pl.lit(None)
-    qtr = pl.col("qtr") if "qtr" in cols else pl.lit(None)
+    down = pl.col("down").cast(pl.Int64, strict=False) if "down" in cols else pl.lit(None)
+    ydstogo = pl.col("ydstogo").cast(pl.Int64, strict=False) if "ydstogo" in cols else pl.lit(None)
+    yardline = (
+        pl.col("yardline_100").cast(pl.Float64, strict=False)
+        if "yardline_100" in cols
+        else pl.lit(None)
+    )
+    diff = (
+        pl.col("score_differential").cast(pl.Float64, strict=False)
+        if "score_differential" in cols
+        else pl.lit(None)
+    )
+    qtr = pl.col("qtr").cast(pl.Int64, strict=False) if "qtr" in cols else pl.lit(None)
     half_sec = (
         pl.col("half_seconds_remaining") if "half_seconds_remaining" in cols else pl.lit(None)
     )

@@ -70,20 +70,27 @@ def _as_int(value: object) -> int | None:
 
 def _citations(frame: pl.DataFrame, *, limit: int | None = None) -> list[PlayCitation]:
     rows = frame if limit is None else frame.head(limit)
-    out: list[PlayCitation] = []
-    for row in rows.iter_rows(named=True):
-        out.append(
-            PlayCitation(
-                game_id=str(row["game_id"]),
-                play_id=int(row["play_id"]),
-                week=_as_int(row.get("week")),
-                qtr=_as_int(row.get("qtr")),
-                down=_as_int(row.get("down")),
-                ydstogo=_as_int(row.get("ydstogo")),
-                desc=row.get("desc"),
-            )
+    if rows.is_empty():
+        return []
+    game_ids = rows["game_id"].to_list()
+    play_ids = rows["play_id"].to_list()
+    weeks = rows["week"].to_list() if "week" in rows.columns else [None] * rows.height
+    qtrs = rows["qtr"].to_list() if "qtr" in rows.columns else [None] * rows.height
+    downs = rows["down"].to_list() if "down" in rows.columns else [None] * rows.height
+    ydstogo = rows["ydstogo"].to_list() if "ydstogo" in rows.columns else [None] * rows.height
+    descs = rows["desc"].to_list() if "desc" in rows.columns else [None] * rows.height
+    return [
+        PlayCitation(
+            game_id=str(game_ids[i]),
+            play_id=int(play_ids[i]),
+            week=_as_int(weeks[i]),
+            qtr=_as_int(qtrs[i]),
+            down=_as_int(downs[i]),
+            ydstogo=_as_int(ydstogo[i]),
+            desc=descs[i],
         )
-    return out
+        for i in range(rows.height)
+    ]
 
 
 def _rate_counts(frame: pl.DataFrame, target_col: str) -> tuple[int, int, int]:
@@ -223,9 +230,12 @@ def _candidate_frames(
 
             for player_id, info in top_players:
                 appeared = _games_player_appeared(unit_df, player_id)
-                if not appeared:
+                if config.player_require_appearance and not appeared:
                     continue
-                eligible_games = sit.filter(pl.col("game_id").is_in(list(appeared)))
+                if config.player_require_appearance:
+                    eligible_games = sit.filter(pl.col("game_id").is_in(list(appeared)))
+                else:
+                    eligible_games = sit
                 if "valid_11" in eligible_games.columns:
                     eligible_games = eligible_games.filter(pl.col("valid_11"))
                 label = info.get("name") or player_id
@@ -325,6 +335,7 @@ def scan_features(
 
     pending: list[tuple[Tell, pl.DataFrame, str]] = []
     skipped_targets: set[str] = set(coverage.skipped_targets)
+    league_cache: dict[tuple[str, str, str, str], tuple[int, int]] = {}
 
     for team in scan_teams:
         offense = features.filter(pl.col("posteam") == team)
@@ -353,13 +364,21 @@ def scan_features(
                     ck, cn, _ = _rate_counts(comp_df, target_col)
                     if n == 0:
                         continue
-                    lk, ln = _league_counts(
-                        features,
-                        situation=situation,
-                        target_col=target_col,
-                        exclude_team=team,
-                        unit=unit,
+                    cite_df = (
+                        cue_df.filter(pl.col(target_col).is_not_null()).head(1)
+                        if n > 0
+                        else cue_df.head(0)
                     )
+                    cache_key = (situation, target_col, team, unit)
+                    if cache_key not in league_cache:
+                        league_cache[cache_key] = _league_counts(
+                            features,
+                            situation=situation,
+                            target_col=target_col,
+                            exclude_team=team,
+                            unit=unit,
+                        )
+                    lk, ln = league_cache[cache_key]
                     tell = evaluate_tell(
                         team=team,
                         season=season,
@@ -376,7 +395,7 @@ def scan_features(
                         league_n=ln,
                         league_strength=league_strength,
                         team_strength=team_strength,
-                        citations=_citations(cue_df.filter(pl.col(target_col).is_not_null())),
+                        citations=_citations(cite_df),
                         counterexamples=[],
                         testing_family=family,
                         family_size=0,
@@ -389,11 +408,22 @@ def scan_features(
         tell.q_value = q_value
         tell.family_size = len(pending)
         fail_value = 0 if tell.direction == "high" else 1
-        tell.counterexamples = _citations(cue_df.filter(pl.col(target_col) == fail_value), limit=12)
-        evaluated.append(apply_filters(tell, config))
+        checked = apply_filters(tell, config)
+        if checked.n > 0:
+            eligible = cue_df.filter(pl.col(target_col).is_not_null())
+            checked.citations = _citations(eligible)
+            checked.counterexamples = _citations(
+                cue_df.filter(pl.col(target_col) == fail_value), limit=12
+            )
+        else:
+            checked.citations = []
+            checked.counterexamples = []
+        evaluated.append(checked)
 
     surfaced = [t for t in evaluated if t.surfaced]
     rejected = [t for t in evaluated if not t.surfaced]
+    family_size = len(pending)
+    pending.clear()
     surfaced.sort(key=lambda t: (t.q_value, -abs(t.lift_vs_team), -t.n))
     rejected.sort(key=lambda t: (t.q_value, -t.n))
     coverage.eligible_snaps = features.height
@@ -402,7 +432,7 @@ def scan_features(
         tells=surfaced,
         rejected=rejected,
         coverage=coverage,
-        family_size=len(pending),
+        family_size=family_size,
         testing_family=family,
         config=config.model_dump(),
     )

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import polars as pl
 
+from nfl_personnel_tell.data.normalize import normalize_play_frame
+
 PLAY_KEY = ["game_id", "play_id"]
 
 
@@ -42,7 +44,7 @@ def normalize_keys(frame: pl.DataFrame, *, source: str) -> pl.DataFrame:
         out = out.rename(rename)
     if "game_id" not in out.columns or "play_id" not in out.columns:
         raise ValueError(f"{source} is missing game_id/play_id after key normalization")
-    return _cast_play_id(out)
+    return normalize_play_frame(_cast_play_id(out))
 
 
 def _duplicate_count(frame: pl.DataFrame) -> int:
@@ -98,4 +100,4 @@ def join_play_tables(
         duplicate_participation_keys=dup_part,
         duplicate_ftn_keys=dup_ftn,
     )
-    return joined, coverage
+    return normalize_play_frame(joined), coverage

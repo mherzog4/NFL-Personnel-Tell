@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 
+from nfl_personnel_tell.data.normalize import normalize_play_frame
 from nfl_personnel_tell.features.personnel import parse_offense_personnel, parse_player_lists
 from nfl_personnel_tell.features.situations import add_situation_columns
 from nfl_personnel_tell.features.targets import add_target_columns
@@ -92,6 +93,8 @@ def _eligible_mask(frame: pl.DataFrame) -> pl.Expr:
         if "two_point_attempt" in frame.columns
         else pl.lit(0)
     )
+    aborted = pl.col("aborted_play").fill_null(0) if "aborted_play" in frame.columns else pl.lit(0)
+    deleted = pl.col("play_deleted").fill_null(0) if "play_deleted" in frame.columns else pl.lit(0)
     down = pl.col("down")
     return (
         down.is_in([1, 2, 3, 4])
@@ -100,6 +103,8 @@ def _eligible_mask(frame: pl.DataFrame) -> pl.Expr:
         & (kneel != 1)
         & (spike != 1)
         & (two_pt != 1)
+        & (aborted != 1)
+        & (deleted != 1)
         & pl.col("posteam").is_not_null()
     )
 
@@ -193,6 +198,7 @@ def build_feature_table(
     if joined.is_empty():
         return pl.DataFrame(schema={col: pl.Utf8 for col in FEATURE_COLUMNS})
 
+    joined = normalize_play_frame(joined)
     frame = joined.filter(_eligible_mask(joined))
     if frame.is_empty():
         return frame

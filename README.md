@@ -18,6 +18,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
            →  scanner/ + CLI (JSON, CSV, coach-ready Markdown)
            →  brief/ (`nfl-tell brief`: 1-page MD/HTML/PDF + citations CSV)
            →  explorer/ + web/ (`nfl-tell explorer-export`: static JSON + Vite explorer)
+           →  cards/ (`nfl-tell card`: square/portrait PNG + alt text + draft caption)
 ```
 
 | Module | Role |
@@ -29,6 +30,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
 | `brief/` | Weekly 1-page US Letter self-scout and opponent-tell briefs. |
 | `explorer/` | Chunked static snapshot exporter for the public web explorer. |
 | `web/` | Vite + React explorer: 32 teams, shareable filters, citation drill-down. |
+| `cards/` | Static X/Twitter cards for one validated tell. Draft caption only; never publishes. |
 
 ## Quickstart
 
@@ -98,6 +100,23 @@ The explorer loads `manifest.json` first, then one `teams/{TEAM}.json` chunk.
 Filters persist in the URL. Displayed `q`-values are the original full-scan FDR
 values; changing filters never recomputes FDR.
 
+Render a publication-grade X/Twitter card for one validated tell. The command
+writes a PNG, optional SVG, `*.alt.txt`, and a draft `*.caption.txt`. It never
+posts. Tells that missed FDR or the other detector filters are refused.
+
+```bash
+uv run nfl-tell card --from-explorer web/public/data --team NE \
+  --tell "player_off:00-0033555:Mack Hollins|personnel_11|early_down|pass|high" \
+  --format both --svg --out-dir cards/hollins
+uv run nfl-tell card --from-scan out/tells.json --team NE --format square
+uv run nfl-tell card --from-features out/features.parquet --team NE
+uv run nfl-tell card --offline --team NE --tell Hollins --format both
+```
+
+Default public cards use nflverse only. A local mixed-source note may be passed
+with `--private-note`; that path stays gitignored and the card is refused unless
+the note and the rendered card include the exact credit `per @FantasyPtsData`.
+
 
 ## Statistical methodology
 
@@ -165,5 +184,5 @@ network.
 
 Included: ingestion, feature builder, statistical engine, scanner, CLI
 exports, the live-data Hollins benchmark / 32-team audit, the 1-page weekly
-coach-ready brief generator, and the public personnel-tell explorer. Visual
-cards and in-season automation are later deliverables.
+coach-ready brief generator, the public personnel-tell explorer, and
+zero-slop X/Twitter visual cards. In-season automation is a later deliverable.

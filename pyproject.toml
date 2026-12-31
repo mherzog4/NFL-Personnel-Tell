@@ -21,6 +21,7 @@ dependencies = [
   "numpy>=1.26",
   "polars>=1.0",
   "pyarrow>=15",
+  "pillow>=10.0",
   "pydantic>=2.6",
   "scipy>=1.11",
   "weasyprint>=70.0",

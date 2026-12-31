@@ -31,9 +31,12 @@ def classify_citation(tell: CardTell, cite: CardCitation) -> str:
     counter_keys = {(item.game_id, item.play_id) for item in tell.counterexamples}
     if (cite.game_id, cite.play_id) in counter_keys or cite.kind == "counterexample":
         return "counterexample"
+    # Scan citations already mark supporting plays. Play-action and RPO
+    # descriptions rarely name the call, so trust that label when the
+    # counterexample list is capped and the outcome cannot be inferred.
+    if cite.kind == "support":
+        return "support"
     failures = tell.n - tell.k if tell.direction == "high" else tell.k
     if len(tell.counterexamples) >= 12 and failures > len(tell.counterexamples):
         return "unknown"
-    if cite.kind == "support":
-        return "support"
     return "unknown"

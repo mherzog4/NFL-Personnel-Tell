@@ -42,6 +42,18 @@ _BOLD_CANDIDATES = (
     Path("C:/Windows/Fonts/arialbd.ttf"),
     Path("C:/Windows/Fonts/segoeuib.ttf"),
 )
+_MONO_CANDIDATES = (
+    Path("/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/macos/JetBrainsMono-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/liberation2/LiberationMono-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"),
+    _HOME / "Library/Fonts/JetBrainsMono-Regular.ttf",
+    Path("/Library/Fonts/JetBrainsMono-Regular.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Courier New.ttf"),
+    Path("C:/Windows/Fonts/consola.ttf"),
+    Path("C:/Windows/Fonts/cour.ttf"),
+)
 
 
 def _first_existing(paths: tuple[Path, ...]) -> Path:
@@ -59,6 +71,7 @@ def font_paths() -> dict[str, Path]:
         "regular": _first_existing(_REGULAR_CANDIDATES),
         "medium": _first_existing(_MEDIUM_CANDIDATES),
         "bold": _first_existing(_BOLD_CANDIDATES),
+        "mono": _first_existing(_MONO_CANDIDATES),
     }
 
 
@@ -68,7 +81,12 @@ def load_font(weight: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(path), size=size)
 
 
-def font_family_css() -> str:
+def font_family_css(weight: str = "regular") -> str:
+    if weight == "mono":
+        mono = font_paths()["mono"].name.lower()
+        if "jetbrains" in mono:
+            return "JetBrains Mono, Liberation Mono, ui-monospace, monospace"
+        return "Liberation Mono, JetBrains Mono, ui-monospace, monospace"
     regular = font_paths()["regular"].name.lower()
     if "inter" in regular:
         return "Inter, Liberation Sans, sans-serif"

@@ -16,6 +16,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
            →  features/ (personnel, on/off, formation, motion, situations, targets)
            →  stats/ (hierarchical EB shrinkage, binomial tests, BH-FDR)
            →  scanner/ + CLI (JSON, CSV, coach-ready Markdown)
+           →  brief/ (`nfl-tell brief`: 1-page MD/HTML/PDF + citations CSV)
 ```
 
 | Module | Role |
@@ -24,6 +25,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
 | `features/` | One row per eligible snap. Pre-snap cues only. Situational buckets for down, distance, field zone, and score state. |
 | `stats/` | League → team → cue empirical-Bayes pooling, exact binomial tests, BH-FDR. |
 | `scanner/` | Predeclared scan grid across 32 teams, five targets, and tell dimensions. |
+| `brief/` | Weekly 1-page US Letter self-scout and opponent-tell briefs. |
 
 ## Quickstart
 
@@ -57,6 +59,18 @@ Scan a previously built feature table (no network):
 
 ```bash
 uv run nfl-personnel-tell scan --from-features out/features.parquet --team NE --out-dir out/ne
+```
+
+Generate a 1-page weekly matchup brief (Markdown, HTML, PDF, and citations CSV).
+`--week` is the upcoming game; the scan uses completed weeks through `week-1`
+unless `--data-through` or `--weeks` is set. Omit `--opponent` to resolve the
+matchup from nflverse `schedules`.
+
+```bash
+uv run nfl-tell brief --team NE --season 2024 --week 8 --out-dir briefs/ne-2024-w8
+uv run nfl-tell brief --team NE --opponent BUF --season 2024 --week 8 --offline
+uv run nfl-tell brief --team NE --opponent BUF --season 2023 --week 9 \
+  --from-features out/features.parquet --prior-week 8 --out-dir briefs/ne-buf
 ```
 
 ## Statistical methodology
@@ -117,5 +131,6 @@ do not call the network.
 ## Scope of v1
 
 Included: ingestion, feature builder, statistical engine, scanner, CLI
-exports, and the live-data Hollins benchmark / 32-team audit. Weekly brief
-automation, a public explorer, and visual cards are later deliverables.
+exports, the live-data Hollins benchmark / 32-team audit, and the 1-page
+weekly coach-ready brief generator. A public explorer, visual cards, and
+in-season automation are later deliverables.

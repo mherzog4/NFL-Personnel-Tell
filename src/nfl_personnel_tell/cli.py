@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -11,10 +12,15 @@ import polars as pl
 from nfl_personnel_tell.benchmark.audit import run_league_audit
 from nfl_personnel_tell.benchmark.hollins import resolve_hollins_gsis_id, run_hollins_benchmark
 from nfl_personnel_tell.benchmark.report import render_benchmark_report
+from nfl_personnel_tell.brief.export import export_brief
+from nfl_personnel_tell.brief.generate import generate_brief
+from nfl_personnel_tell.brief.matchup import MatchupError, resolve_opponent
 from nfl_personnel_tell.config import DEFAULT_CACHE_DIR, ScanConfig
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
+from nfl_personnel_tell.data.cache import CacheMissError
 from nfl_personnel_tell.data.loader import NflverseLoader, load_season_bundle
 from nfl_personnel_tell.features.builder import build_feature_table
+from nfl_personnel_tell.models import ScanResult
 from nfl_personnel_tell.scanner.export import export_scan
 from nfl_personnel_tell.scanner.scan import NFL_TEAMS, scan_features, scan_season
 
@@ -99,6 +105,40 @@ def build_parser() -> argparse.ArgumentParser:
     hollins.add_argument("--min-games", type=int, default=3)
     hollins.add_argument("--q-threshold", type=float, default=0.05)
     hollins.add_argument("--min-lift", type=float, default=0.10)
+
+    brief = sub.add_parser(
+        "brief",
+        help="Generate a 1-page weekly self-scout and opponent-tell brief",
+    )
+    brief.add_argument("--team", required=True, help="Team abbreviation, e.g. NE")
+    brief.add_argument(
+        "--opponent", help="Opponent abbreviation; resolved from schedules if omitted"
+    )
+    brief.add_argument("--season", type=int, required=True)
+    brief.add_argument("--week", type=int, required=True, help="Upcoming matchup week")
+    brief.add_argument(
+        "--data-through",
+        type=int,
+        help="Last completed week to include (default: week-1)",
+    )
+    brief.add_argument("--weeks", help="Explicit scan window, e.g. 1-7; overrides --data-through")
+    brief.add_argument("--from-features", help="Local feature parquet; skips nflverse play tables")
+    brief.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
+    brief.add_argument("--out-dir", default="briefs")
+    brief.add_argument("--out", help="Alias for --out-dir")
+    brief.add_argument("--offline", action="store_true")
+    brief.add_argument("--refresh", action="store_true")
+    brief.add_argument("--prior-scan", help="Prior ScanResult JSON for week-over-week deltas")
+    brief.add_argument(
+        "--prior-week",
+        type=int,
+        help="Previous matchup week; rescans data through prior-week-1 when --prior-scan is omitted",
+    )
+    brief.add_argument("--min-n", type=int, default=20)
+    brief.add_argument("--min-games", type=int, default=3)
+    brief.add_argument("--q-threshold", type=float, default=0.05)
+    brief.add_argument("--min-lift", type=float, default=0.10)
+    brief.add_argument("--tells-per-section", type=int, default=3)
     return parser
 
 
@@ -284,6 +324,167 @@ def _cmd_benchmark_hollins(args: argparse.Namespace) -> int:
     return 0
 
 
+def _filter_features_weeks(features: pl.DataFrame, weeks: tuple[int, int] | None) -> pl.DataFrame:
+    if weeks is None or "week" not in features.columns:
+        return features
+    return features.filter(pl.col("week").is_between(weeks[0], weeks[1]))
+
+
+def _brief_data_window(args: argparse.Namespace) -> tuple[tuple[int, int] | None, int | None]:
+    if args.weeks:
+        window = _parse_weeks(args.weeks)
+        through = window[1] if window else None
+        return window, through
+    through = args.data_through if args.data_through is not None else args.week - 1
+    if through < 1:
+        return None, None
+    return (1, through), through
+
+
+def _load_prior_scan(path: str | Path) -> ScanResult:
+    payload = json.loads(Path(path).read_text())
+    return ScanResult.model_validate(payload)
+
+
+def _resolve_brief_opponent(
+    args: argparse.Namespace,
+    *,
+    team: str,
+) -> str:
+    if args.opponent:
+        return args.opponent.upper()
+    loader = NflverseLoader(args.cache_dir, offline=args.offline, refresh=args.refresh)
+    try:
+        schedules = loader.load_dataset("schedules", args.season)
+    except (CacheMissError, RuntimeError, ValueError) as exc:
+        raise MatchupError(
+            "Opponent omitted and schedules could not be loaded. "
+            "Pass --opponent or cache nflverse schedules."
+        ) from exc
+    return resolve_opponent(schedules, team=team, season=args.season, week=args.week)
+
+
+def _load_rosters(args: argparse.Namespace) -> pl.DataFrame | None:
+    loader = NflverseLoader(args.cache_dir, offline=True, refresh=False)
+    try:
+        frame = loader.load_dataset("rosters_weekly", args.season)
+    except (CacheMissError, RuntimeError, ValueError):
+        if args.offline or args.from_features:
+            return None
+        try:
+            live = NflverseLoader(args.cache_dir, offline=False, refresh=args.refresh)
+            frame = live.load_dataset("rosters_weekly", args.season)
+        except (CacheMissError, RuntimeError, ValueError):
+            return None
+    return None if frame.is_empty() else frame
+
+
+def _scan_brief_window(
+    args: argparse.Namespace,
+    *,
+    teams: list[str],
+    window: tuple[int, int] | None,
+    config: ScanConfig,
+    features: pl.DataFrame | None = None,
+) -> tuple[ScanResult, pl.DataFrame]:
+    if features is not None:
+        scoped = features
+        if "season" in scoped.columns:
+            scoped = scoped.filter(pl.col("season") == args.season)
+        scoped = scoped.head(0) if window is None else _filter_features_weeks(scoped, window)
+        return scan_features(scoped, teams=teams, season=args.season, config=config), scoped
+    if window is None:
+        empty = ScanResult(tells=[], family_size=0, testing_family="scanned_teams")
+        return empty, pl.DataFrame()
+    result, built = scan_season(
+        seasons=args.season,
+        weeks=window,
+        teams=teams,
+        cache_dir=args.cache_dir,
+        offline=args.offline,
+        refresh=args.refresh,
+        config=config,
+    )
+    return result, built
+
+
+def _cmd_brief(args: argparse.Namespace) -> int:
+    team = args.team.upper()
+    if team not in NFL_TEAMS:
+        print(f"Unknown team {team!r}", file=sys.stderr)
+        return 2
+    if args.week < 1:
+        print("--week must be >= 1", file=sys.stderr)
+        return 2
+    try:
+        opponent = _resolve_brief_opponent(args, team=team)
+    except MatchupError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if opponent not in NFL_TEAMS:
+        print(f"Unknown opponent {opponent!r}", file=sys.stderr)
+        return 2
+    if opponent == team:
+        print("Team and opponent must differ", file=sys.stderr)
+        return 2
+
+    config = ScanConfig(
+        min_n=args.min_n,
+        min_games=args.min_games,
+        q_threshold=args.q_threshold,
+        min_lift=args.min_lift,
+    )
+    window, data_through = _brief_data_window(args)
+    features = None
+    if args.from_features:
+        features = pl.read_parquet(args.from_features)
+
+    result, _scoped = _scan_brief_window(
+        args,
+        teams=[team, opponent],
+        window=window,
+        config=config,
+        features=features,
+    )
+
+    prior = None
+    if args.prior_scan:
+        prior = _load_prior_scan(args.prior_scan)
+    elif args.prior_week is not None:
+        prior_through = args.prior_week - 1
+        prior_window = (1, prior_through) if prior_through >= 1 else None
+        prior, _ = _scan_brief_window(
+            args,
+            teams=[team, opponent],
+            window=prior_window,
+            config=config,
+            features=features,
+        )
+
+    brief = generate_brief(
+        result,
+        team=team,
+        opponent=opponent,
+        season=args.season,
+        week=args.week,
+        data_through_week=data_through,
+        prior=prior,
+        rosters=_load_rosters(args),
+        tells_per_section=args.tells_per_section,
+    )
+    out_dir = args.out or args.out_dir
+    written = export_brief(brief, out_dir)
+    print(
+        f"{brief.team} vs {brief.opponent} week {brief.week}: "
+        f"{len(brief.self_scout)} self-scout tells, {len(brief.opponent_tells)} opponent tells"
+    )
+    if brief.is_empty:
+        print(brief.empty_state)
+    for kind, path in written.items():
+        print(f"{kind}: {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -295,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_check(args)
     if args.command == "benchmark" and args.benchmark_command == "hollins":
         return _cmd_benchmark_hollins(args)
+    if args.command == "brief":
+        return _cmd_brief(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

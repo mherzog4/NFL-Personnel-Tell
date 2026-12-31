@@ -17,6 +17,7 @@ FEATURE_COLUMNS = [
     "posteam",
     "defteam",
     "qtr",
+    "clock",
     "down",
     "ydstogo",
     "yardline_100",
@@ -269,6 +270,13 @@ def build_feature_table(
     )
     frame = add_situation_columns(frame)
     frame = add_target_columns(frame)
+    if "clock" not in frame.columns:
+        if "time" in frame.columns:
+            frame = frame.with_columns(pl.col("time").cast(pl.Utf8, strict=False).alias("clock"))
+        elif "game_clock" in frame.columns:
+            frame = frame.with_columns(
+                pl.col("game_clock").cast(pl.Utf8, strict=False).alias("clock")
+            )
 
     keep = [c for c in FEATURE_COLUMNS if c in frame.columns]
     out = frame.select(keep).unique(subset=["game_id", "play_id"], keep="first")

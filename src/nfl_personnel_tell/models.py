@@ -18,6 +18,7 @@ class PlayCitation(BaseModel):
     play_id: int
     week: int | None = None
     qtr: int | None = None
+    clock: str | None = None
     down: int | None = None
     ydstogo: int | None = None
     desc: str | None = None

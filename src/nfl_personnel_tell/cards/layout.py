@@ -21,9 +21,9 @@ from nfl_personnel_tell.cards.fonts import load_font
 from nfl_personnel_tell.cards.language import (
     ATTRIBUTION_LINE,
     CREDIT_LINE,
-    FILM_NOTE,
     citation_key,
     coverage_label,
+    film_note,
     footer_stats,
     headline,
     pct,
@@ -497,7 +497,7 @@ def build_scene(
     y += 18
     y = _add_text(
         scene,
-        "FILM CITATIONS",
+        "FIXTURE PLAY IDS" if tell.source == "fixture" else "FILM CITATIONS",
         MARGIN + 28,
         y,
         size=18,
@@ -567,7 +567,7 @@ def build_scene(
     fy = footer_top + 16
     footer_lines = [
         footer_stats(tell),
-        FILM_NOTE,
+        film_note(tell),
         ATTRIBUTION_LINE,
     ]
     if mixed_source:

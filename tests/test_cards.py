@@ -107,6 +107,7 @@ def test_rendered_text_matches_source_numbers_and_citations(tmp_path: Path) -> N
         assert key_b
     assert "CC-BY 4.0" in alt and "CC-BY-SA 4.0" in alt
     assert "Not yet film-reviewed" in caption
+    assert "NFL Next Gen Stats" in caption
     assert "Draft caption only" in caption
     assert "q =" in rendered
     assert headline(tell) in alt
@@ -164,7 +165,9 @@ def test_cli_offline_and_from_features(tmp_path: Path) -> None:
     with Image.open(pngs[0]) as image:
         assert image.size == (1200, 1200)
     assert list(out_dir.glob("*.alt.txt"))
-    assert list(out_dir.glob("*.caption.txt"))
+    caption = next(out_dir.glob("*.caption.txt")).read_text(encoding="utf-8")
+    assert "Synthetic fixture" in caption
+    assert "not film-verifiable" in caption
 
     from nfl_personnel_tell.cards.fixture import build_offline_features
 
@@ -363,6 +366,66 @@ def test_boundary_gitignore_and_tracked_private(tmp_path: Path) -> None:
     )
     tracked = scan_repo_boundary(tmp_path)
     assert any("fantasy_points" in item or "tracked private" in item for item in tracked)
+
+
+def test_low_tendency_headline_uses_complement_count() -> None:
+    from nfl_personnel_tell.cards.language import headline
+
+    tell = _card_from_tell(
+        make_tell(target="screen", direction="low", n=40, k=6, cue="personnel_11")
+    )
+    text = headline(tell)
+    assert "skipped the screen on 34 of 40" in text
+    assert "skipped the screen on 6 of 40" not in text
+
+
+def test_support_citations_follow_play_outcome() -> None:
+    tell = _hollins_explorer_tell()
+    on_tell = next(
+        item
+        for item in load_explorer_snapshot(NE_EXPLORER)
+        if item.id == "NE|2025|player_on:00-0033555:Mack Hollins|personnel_11|early_down|pass|low"
+    )
+    picked = display_citations(on_tell, max_support=3)
+    supports = [cite for cite in picked if cite.kind == "support"]
+    assert supports
+    for cite in supports:
+        source = next(
+            item
+            for item in on_tell.citations
+            if item.game_id == cite.game_id and item.play_id == cite.play_id
+        )
+        assert source.outcome == "run"
+    counters = [cite for cite in picked if cite.kind == "counterexample"]
+    assert counters
+    assert counters[0].outcome in {"pass", "scramble", "sack"}
+    assert tell.direction == "high"
+
+
+def test_unknown_team_cannot_escape_output_dir(tmp_path: Path) -> None:
+    tell = _card_from_tell(make_tell())
+    tell = tell.model_copy(update={"team": "../escape"})
+    try:
+        generate_cards(tell, tmp_path, formats=["square"])
+        raise AssertionError("expected refusal")
+    except Exception as exc:
+        assert "unknown team" in str(exc) or "unvalidated" in str(exc)
+
+
+def test_capped_citations_do_not_shrink_coverage_label() -> None:
+    from nfl_personnel_tell.cards.language import coverage_label
+
+    tell = _card_from_tell(make_tell())
+    tell = tell.model_copy(
+        update={
+            "season": 2025,
+            "n": 87,
+            "citations": tell.citations[:1],
+            "weeks": [1],
+            "data_through_week": 22,
+        }
+    )
+    assert coverage_label(tell) == "2025 · through week 22"
 
 
 def test_select_tell_from_scan_json(tmp_path: Path) -> None:

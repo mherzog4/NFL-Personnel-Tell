@@ -112,7 +112,8 @@ def scan_repo_boundary(root: Path) -> list[str]:
         is_tracked = tracked is not None and rel in tracked
         in_private_dir = any(part.lower() in PRIVATE_DIR_NAMES for part in rel_path.parts)
         ignored = ignored_untracked is not None and rel in ignored_untracked
-        if (in_private_dir or ignored) and not is_tracked:
+        public_asset = bool(rel_path.parts) and rel_path.parts[0] == "web"
+        if not is_tracked and (in_private_dir or (ignored and not public_asset)):
             continue
         if is_tracked and in_private_dir:
             violations.append(f"tracked private path: {rel_path}")

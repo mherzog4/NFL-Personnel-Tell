@@ -12,6 +12,7 @@ from nfl_personnel_tell.brief.language import cue_plain, situation_plain
 from nfl_personnel_tell.cards.fixture import build_offline_features
 from nfl_personnel_tell.cards.models import CardCitation, CardTell
 from nfl_personnel_tell.config import ScanConfig
+from nfl_personnel_tell.explorer.citations import outcome_from_desc
 from nfl_personnel_tell.explorer.export import tell_id
 from nfl_personnel_tell.explorer.schema import ExplorerTell, TeamChunk
 from nfl_personnel_tell.models import PlayCitation, ScanResult, Tell
@@ -34,7 +35,16 @@ def _finite(value: Any) -> float | None:
     return number
 
 
-def _cite_from_play(cite: PlayCitation, *, kind: str = "support") -> CardCitation:
+def _cite_from_play(
+    cite: PlayCitation,
+    *,
+    kind: str = "support",
+    target: str | None = None,
+) -> CardCitation:
+    outcome = outcome_from_desc(cite.desc, target=target) if target else None
+    resolved = kind
+    if kind not in {"support", "counterexample"}:
+        resolved = "unknown"
     return CardCitation(
         game_id=cite.game_id,
         play_id=int(cite.play_id),
@@ -43,20 +53,31 @@ def _cite_from_play(cite: PlayCitation, *, kind: str = "support") -> CardCitatio
         clock=cite.clock,
         down=cite.down,
         ydstogo=cite.ydstogo,
-        kind="counterexample" if kind == "counterexample" else "support",
+        outcome=outcome,
+        desc=cite.desc,
+        kind=resolved,  # type: ignore[arg-type]
     )
 
 
-def card_tell_from_scan(tell: Tell, *, data_through_week: int | None = None) -> CardTell:
+def card_tell_from_scan(
+    tell: Tell,
+    *,
+    data_through_week: int | None = None,
+    source: str = "nflverse",
+) -> CardTell:
     counter_keys = {(cite.game_id, cite.play_id) for cite in tell.counterexamples}
     citations = [
         _cite_from_play(
             cite,
             kind="counterexample" if (cite.game_id, cite.play_id) in counter_keys else "support",
+            target=tell.target,
         )
         for cite in tell.citations
     ]
-    counters = [_cite_from_play(cite, kind="counterexample") for cite in tell.counterexamples]
+    counters = [
+        _cite_from_play(cite, kind="counterexample", target=tell.target)
+        for cite in tell.counterexamples
+    ]
     weeks = sorted({cite.week for cite in tell.citations if cite.week is not None})
     return CardTell(
         id=tell_id(tell),
@@ -87,7 +108,7 @@ def card_tell_from_scan(tell: Tell, *, data_through_week: int | None = None) -> 
         rejection_reasons=list(tell.rejection_reasons),
         weeks=weeks,
         data_through_week=data_through_week,
-        source="nflverse",
+        source=source,
     )
 
 
@@ -95,6 +116,7 @@ def card_tell_from_explorer(
     tell: ExplorerTell,
     *,
     data_through_week: int | None = None,
+    source: str = "nflverse",
 ) -> CardTell:
     citations = [
         CardCitation(
@@ -105,6 +127,8 @@ def card_tell_from_explorer(
             clock=cite.clock,
             down=cite.down,
             ydstogo=cite.ydstogo,
+            outcome=cite.outcome,
+            desc=cite.desc,
             kind=cite.kind,
         )
         for cite in tell.citations
@@ -140,7 +164,7 @@ def card_tell_from_explorer(
         rejection_reasons=[],
         weeks=weeks,
         data_through_week=data_through_week,
-        source="nflverse",
+        source=source,
     )
 
 
@@ -177,21 +201,32 @@ def load_explorer_snapshot(path: Path, *, team: str | None = None) -> list[CardT
         return load_scan_json(path)
     manifest_path = path / "manifest.json"
     through = None
+    source = "nflverse"
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         through = manifest.get("data_through_week")
+        snapshots = manifest.get("snapshots") or []
+        snapshot_source = ""
+        if snapshots and isinstance(snapshots[0], dict):
+            snapshot_source = str(snapshots[0].get("source") or "")
+        if manifest.get("demo") or snapshot_source == "fixture":
+            source = "fixture"
     teams_dir = path / "teams" if (path / "teams").is_dir() else path
     if team:
         chunk_path = teams_dir / f"{team.upper()}.json"
         if not chunk_path.is_file():
             raise CardInputError(f"Explorer chunk not found: {chunk_path}")
         chunk = TeamChunk.model_validate(json.loads(chunk_path.read_text(encoding="utf-8")))
-        return [card_tell_from_explorer(tell, data_through_week=through) for tell in chunk.tells]
+        return [
+            card_tell_from_explorer(tell, data_through_week=through, source=source)
+            for tell in chunk.tells
+        ]
     tells: list[CardTell] = []
     for chunk_path in sorted(teams_dir.glob("*.json")):
         chunk = TeamChunk.model_validate(json.loads(chunk_path.read_text(encoding="utf-8")))
         tells.extend(
-            card_tell_from_explorer(tell, data_through_week=through) for tell in chunk.tells
+            card_tell_from_explorer(tell, data_through_week=through, source=source)
+            for tell in chunk.tells
         )
     if not tells:
         raise CardInputError(f"No explorer tells found under {path}")
@@ -230,6 +265,12 @@ def load_offline_fixture(
     teams = [team.upper()] if team else ["NE"]
     result = scan_features(features, teams=teams, season=2025, config=config)
     through = int(features["week"].max())
-    tells = [card_tell_from_scan(tell, data_through_week=through) for tell in result.tells]
-    tells.extend(card_tell_from_scan(tell, data_through_week=through) for tell in result.rejected)
+    tells = [
+        card_tell_from_scan(tell, data_through_week=through, source="fixture")
+        for tell in result.tells
+    ]
+    tells.extend(
+        card_tell_from_scan(tell, data_through_week=through, source="fixture")
+        for tell in result.rejected
+    )
     return tells

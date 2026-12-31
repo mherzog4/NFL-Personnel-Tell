@@ -7,22 +7,40 @@ from pathlib import Path
 
 from PIL import ImageFont
 
+_HOME = Path.home()
 _REGULAR_CANDIDATES = (
     Path("/usr/share/fonts/truetype/macos/Inter-Regular.ttf"),
     Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
-    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
     Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    _HOME / "Library/Fonts/Inter-Regular.ttf",
+    Path("/Library/Fonts/Inter-Regular.ttf"),
+    Path("/Library/Fonts/Arial.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+    Path("C:/Windows/Fonts/arial.ttf"),
+    Path("C:/Windows/Fonts/segoeui.ttf"),
 )
 _MEDIUM_CANDIDATES = (
     Path("/usr/share/fonts/truetype/macos/Inter-Medium.ttf"),
     Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+    Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    _HOME / "Library/Fonts/Inter-Medium.ttf",
+    Path("/Library/Fonts/Arial.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+    Path("C:/Windows/Fonts/arial.ttf"),
+    Path("C:/Windows/Fonts/segoeui.ttf"),
 )
 _BOLD_CANDIDATES = (
     Path("/usr/share/fonts/truetype/macos/Inter-Bold.ttf"),
     Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
-    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
     Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    _HOME / "Library/Fonts/Inter-Bold.ttf",
+    Path("/Library/Fonts/Arial Bold.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    Path("C:/Windows/Fonts/arialbd.ttf"),
+    Path("C:/Windows/Fonts/segoeuib.ttf"),
 )
 
 
@@ -30,7 +48,9 @@ def _first_existing(paths: tuple[Path, ...]) -> Path:
     for path in paths:
         if path.is_file():
             return path
-    raise FileNotFoundError("No usable sans-serif font found. Install fonts-liberation or Inter.")
+    raise FileNotFoundError(
+        "No usable sans-serif font found. Install Inter, Liberation Sans, Arial, or Segoe UI."
+    )
 
 
 @lru_cache(maxsize=1)

@@ -24,7 +24,9 @@ class CardCitation(BaseModel):
     clock: str | None = None
     down: int | None = None
     ydstogo: int | None = None
-    kind: Literal["support", "counterexample"] = "support"
+    outcome: str | None = None
+    desc: str | None = None
+    kind: Literal["support", "counterexample", "unknown"] = "support"
 
 
 class CardTell(BaseModel):

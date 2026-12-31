@@ -13,6 +13,7 @@ from nfl_personnel_tell.cards.render import render_png, render_svg
 from nfl_personnel_tell.cards.select import assert_validated, display_citations
 from nfl_personnel_tell.data.boundary import DataBoundaryError
 from nfl_personnel_tell.data.sources import FORBIDDEN_FIELD_MARKERS, FORBIDDEN_PATH_MARKERS
+from nfl_personnel_tell.explorer.teams import NFL_TEAMS
 
 
 def _slug(value: str) -> str:
@@ -58,7 +59,15 @@ def generate_cards(
         _assert_public_card_boundary(alt, caption)
 
     written: dict[str, Path] = {}
-    stem_base = f"{tell.team.lower()}-{_slug(tell.cue_plain)}-{tell.situation}-{tell.target}"
+    team = tell.team.upper()
+    if team not in NFL_TEAMS:
+        raise DataBoundaryError(f"Refusing to write a card for unknown team {tell.team!r}")
+    season = tell.season if tell.season is not None else "na"
+    stem_base = (
+        f"{team.lower()}-{season}-{_slug(tell.source)}-"
+        f"{_slug(tell.cue_plain)}-{tell.situation}-{tell.target}-{tell.direction}"
+    )
+    out_root = out.resolve()
     for fmt in formats:
         scene = build_scene(
             tell,
@@ -77,16 +86,21 @@ def generate_cards(
             _assert_public_card_boundary(scene.rendered_text, alt, caption)
 
         stem = f"{stem_base}-{fmt}"
-        png_path = out / f"{stem}.png"
+        png_path = (out / f"{stem}.png").resolve()
+        svg_path = (out / f"{stem}.svg").resolve()
+        alt_path = (out / f"{stem}.alt.txt").resolve()
+        caption_path = (out / f"{stem}.caption.txt").resolve()
+        for path in (png_path, svg_path, alt_path, caption_path):
+            if out_root not in path.parents and path.parent != out_root:
+                raise DataBoundaryError(f"Card output escaped {out_root}: {path}")
         render_png(scene).save(png_path, format="PNG", optimize=True)
         written[f"{fmt}_png"] = png_path
         if svg:
-            svg_path = out / f"{stem}.svg"
             svg_text = render_svg(scene)
             svg_path.write_text(svg_text, encoding="utf-8")
             written[f"{fmt}_svg"] = svg_path
-        alt_path = out / f"{stem}.alt.txt"
-        caption_path = out / f"{stem}.caption.txt"
+        elif svg_path.exists():
+            svg_path.unlink()
         # Per-format citations can differ (portrait shows one extra support).
         format_citations = scene.citations
         alt_path.write_text(

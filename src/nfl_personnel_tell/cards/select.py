@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from nfl_personnel_tell.cards.citations import classify_citation
 from nfl_personnel_tell.cards.models import CardCitation, CardTell
 
 
@@ -110,17 +111,15 @@ def select_tell(
 def display_citations(tell: CardTell, *, max_support: int = 3) -> list[CardCitation]:
     """Pick representative supporting plays plus a counterexample when one exists."""
 
-    counter_keys = {(cite.game_id, cite.play_id) for cite in tell.counterexamples}
-    supports = [
-        cite
-        for cite in tell.citations
-        if cite.kind != "counterexample" and (cite.game_id, cite.play_id) not in counter_keys
+    classified = [
+        cite.model_copy(update={"kind": classify_citation(tell, cite)}) for cite in tell.citations
     ]
-    if not supports:
-        supports = [cite for cite in tell.citations if cite.kind != "counterexample"]
-    counters = list(tell.counterexamples) or [
-        cite for cite in tell.citations if cite.kind == "counterexample"
-    ]
+    supports = [cite for cite in classified if cite.kind == "support"]
+    counters = [cite for cite in classified if cite.kind == "counterexample"]
+    if not counters:
+        counters = [
+            cite.model_copy(update={"kind": "counterexample"}) for cite in tell.counterexamples
+        ]
 
     picked: list[CardCitation] = []
     seen_games: set[str] = set()

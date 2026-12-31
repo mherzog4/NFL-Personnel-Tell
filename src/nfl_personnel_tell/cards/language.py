@@ -66,8 +66,12 @@ CALL_VERB = {
     ("blitz", "low"): "did not blitz",
 }
 
-ATTRIBUTION_LINE = "nflverse / FTN Data · CC-BY 4.0 & CC-BY-SA 4.0 · derived tables modified"
+ATTRIBUTION_LINE = (
+    "nflverse · FTN Data · NFL Next Gen Stats · Pro Football Reference · "
+    "CC-BY 4.0 & CC-BY-SA 4.0 · derived tables modified"
+)
 FILM_NOTE = "Data-verified from nflverse. Not yet film-reviewed."
+FIXTURE_NOTE = "Synthetic fixture. Play IDs are not film-verifiable."
 CREDIT_LINE = "per @FantasyPtsData"
 
 
@@ -131,7 +135,7 @@ def headline(tell: CardTell) -> str:
     situation = SITUATION_HEADLINE.get(tell.situation, tell.situation_plain.replace(" ", "-"))
     cue_text = tell.cue_plain or cue_plain(tell.cue)
     clause = _player_clause(tell.cue, cue_text)
-    count = tell.k if tell.direction == "high" or tell.target != "pass" else tell.n - tell.k
+    count = tell.k if tell.direction == "high" else tell.n - tell.k
     if tell.target == "pass" and tell.direction == "low":
         return f"{team} ran on {count} of {tell.n} {situation} snaps {clause}"
     if tell.target == "blitz":
@@ -140,12 +144,19 @@ def headline(tell: CardTell) -> str:
         unit = "snaps"
     else:
         unit = "plays"
-    return f"{team} {verb} on {tell.k} of {tell.n} {situation} {unit} {clause}"
+    return f"{team} {verb} on {count} of {tell.n} {situation} {unit} {clause}"
+
+
+def film_note(tell: CardTell) -> str:
+    if tell.source == "fixture":
+        return FIXTURE_NOTE
+    return FILM_NOTE
 
 
 def coverage_label(tell: CardTell) -> str:
     weeks = sorted({week for week in tell.weeks if week is not None})
-    if tell.season and weeks:
+    citations_complete = tell.n > 0 and len(tell.citations) >= tell.n
+    if citations_complete and tell.season and weeks:
         if weeks[0] == weeks[-1]:
             return f"{tell.season} · week {weeks[0]}"
         return f"{tell.season} · weeks {weeks[0]}-{weeks[-1]}"
@@ -153,7 +164,7 @@ def coverage_label(tell: CardTell) -> str:
         return f"{tell.season} · through week {tell.data_through_week}"
     if tell.season:
         return str(tell.season)
-    if weeks:
+    if citations_complete and weeks:
         return f"weeks {weeks[0]}-{weeks[-1]}"
     return "season coverage unavailable"
 
@@ -212,14 +223,16 @@ def alt_text(
             else "League baseline unavailable."
         ),
         f"Sample size n={tell.n} across {tell.n_games} games.",
-        "Film citations: " + (", ".join(support) if support else "none") + ".",
+        ("Fixture play IDs: " if tell.source == "fixture" else "Film citations: ")
+        + (", ".join(support) if support else "none")
+        + ".",
     ]
     if counter is not None:
         parts.append(f"Counterexample: {citation_key(counter)}.")
     elif cite_bits:
         parts.append("No counterexample play was recorded.")
     parts.append(footer_stats(tell) + ".")
-    parts.append(FILM_NOTE)
+    parts.append(film_note(tell))
     parts.append(ATTRIBUTION_LINE + ".")
     if mixed_source:
         parts.append(CREDIT_LINE + ".")
@@ -239,7 +252,7 @@ def draft_caption(
         baseline_line(tell),
         sample_line(tell),
         "",
-        "Film:",
+        "Fixture play IDs:" if tell.source == "fixture" else "Film:",
     ]
     for cite in citations:
         label = citation_key(cite)
@@ -250,7 +263,7 @@ def draft_caption(
         [
             "",
             footer_stats(tell),
-            FILM_NOTE,
+            film_note(tell),
             ATTRIBUTION_LINE,
         ]
     )

@@ -416,6 +416,14 @@ def reconstruct_hollins_splits(
         "force 54/56.",
         "Aborted plays and deleted plays are excluded by the live-data eligibility "
         "rules. Kneels, spikes, special teams, and two-point tries remain excluded.",
+        *(
+            []
+            if "sack" in feat.columns
+            else [
+                "Sack context is unavailable on this feature table, so the sack-exclusion "
+                "reconciliation row and sack film subtypes are omitted."
+            ]
+        ),
         "Film review status is separate from data verification. Every citation "
         "below was checked against nflverse participation and pbp; none has been "
         "re-watched on coach film in this run.",
@@ -471,12 +479,16 @@ def reconstruct_hollins_splits(
             _standard_11(primary_off_df).filter(pl.col("qtr") <= 3),
             "This Super Bowl subset is 6 snaps, matching Paganetti's 'six times' note.",
         ),
-        _recon_row(
-            "Games played, exclude sacks from the denominator",
-            primary_off_df.filter(pl.col("sack").fill_null(0) != 1)
+        *(
+            [
+                _recon_row(
+                    "Games played, exclude sacks from the denominator",
+                    primary_off_df.filter(pl.col("sack").fill_null(0) != 1),
+                    "Sacks remain pass calls in the primary definition.",
+                )
+            ]
             if "sack" in primary_off_df.columns
-            else primary_off_df,
-            "Sacks remain pass calls in the primary definition.",
+            else []
         ),
         _recon_row(
             "Games played, dropbacks only (exclude scrambles from passes)",

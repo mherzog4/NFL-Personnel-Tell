@@ -366,7 +366,7 @@ def scan_features(
                         continue
                     cite_df = (
                         cue_df.filter(pl.col(target_col).is_not_null()).head(1)
-                        if n >= config.min_n
+                        if n > 0
                         else cue_df.head(0)
                     )
                     cache_key = (situation, target_col, team, unit)
@@ -399,7 +399,6 @@ def scan_features(
                         counterexamples=[],
                         testing_family=family,
                         family_size=0,
-                        compute_ci=n >= config.min_n,
                     )
                     pending.append((tell, cue_df, target_col))
 
@@ -410,14 +409,9 @@ def scan_features(
         tell.family_size = len(pending)
         fail_value = 0 if tell.direction == "high" else 1
         checked = apply_filters(tell, config)
-        if checked.surfaced:
+        if checked.n > 0:
             eligible = cue_df.filter(pl.col(target_col).is_not_null())
             checked.citations = _citations(eligible)
-            checked.counterexamples = _citations(
-                cue_df.filter(pl.col(target_col) == fail_value), limit=12
-            )
-        elif checked.n >= config.min_n:
-            checked.citations = []
             checked.counterexamples = _citations(
                 cue_df.filter(pl.col(target_col) == fail_value), limit=12
             )

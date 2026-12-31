@@ -32,6 +32,15 @@ class TeamDiscoveryCount:
 
 
 @dataclass
+class TeamNullMean:
+    team: str
+    mean_discoveries: float
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"team": self.team, "mean_discoveries": self.mean_discoveries}
+
+
+@dataclass
 class NullAudit:
     n_permutations: int
     seed: int
@@ -40,7 +49,7 @@ class NullAudit:
     mean_null_discoveries: float
     max_null_discoveries: int
     league_null_counts: list[int]
-    per_team_mean_null: list[TeamDiscoveryCount]
+    per_team_mean_null: list[TeamNullMean]
     per_team_observed: list[TeamDiscoveryCount]
 
     def as_dict(self) -> dict[str, Any]:
@@ -274,7 +283,11 @@ def run_null_audit(
         gc.collect()
     mean_null = float(np.mean(league_counts)) if league_counts else 0.0
     per_team_mean = [
-        TeamDiscoveryCount(team=team, discoveries=team_totals[team]) for team in NFL_TEAMS
+        TeamNullMean(
+            team=team,
+            mean_discoveries=(team_totals[team] / n_permutations) if n_permutations else 0.0,
+        )
+        for team in NFL_TEAMS
     ]
     return NullAudit(
         n_permutations=n_permutations,
@@ -289,14 +302,21 @@ def run_null_audit(
     )
 
 
-def _plant_tell(
+def _player_appeared_games(team_df: pl.DataFrame, player_id: str) -> list[str]:
+    return (
+        team_df.filter(pl.col("offense_player_ids").list.contains(player_id))["game_id"]
+        .unique()
+        .to_list()
+    )
+
+
+def _plant_mask(
     features: pl.DataFrame,
     *,
     team: str,
     player_id: str,
-    rng: np.random.Generator,
-    pass_rate: float = 0.96,
-) -> pl.DataFrame:
+    config: ScanConfig,
+) -> pl.Expr:
     mask = (
         (pl.col("posteam") == team)
         & pl.col("is_early_down")
@@ -304,10 +324,29 @@ def _plant_tell(
         & ~pl.col("offense_player_ids").list.contains(player_id)
         & pl.col("target_pass").is_not_null()
     )
-    flags = features.select(mask.alias("_plant"))["_plant"].to_list()
+    if "valid_11" in features.columns:
+        mask = mask & pl.col("valid_11")
+    if config.player_require_appearance:
+        appeared = _player_appeared_games(features.filter(pl.col("posteam") == team), player_id)
+        mask = mask & pl.col("game_id").is_in(appeared)
+    return mask
+
+
+def _plant_tell(
+    features: pl.DataFrame,
+    *,
+    team: str,
+    player_id: str,
+    rng: np.random.Generator,
+    config: ScanConfig,
+    pass_rate: float = 0.96,
+) -> tuple[pl.DataFrame, bool]:
+    flags = features.select(
+        _plant_mask(features, team=team, player_id=player_id, config=config).alias("_plant")
+    )["_plant"].to_list()
     idx = [i for i, flag in enumerate(flags) if flag]
-    if len(idx) < 20:
-        return features
+    if len(idx) < config.min_n:
+        return features, False
     values = features["target_pass"].to_list()
     # Guarantee a strong majority so the planted cue is a real tell, not a coin flip.
     n_pass = max(round(pass_rate * len(idx)), len(idx) - 2)
@@ -315,9 +354,10 @@ def _plant_tell(
     rng.shuffle(planted)
     for dest, val in zip(idx, planted, strict=True):
         values[dest] = val
-    return features.with_columns(
+    planted_frame = features.with_columns(
         pl.Series("target_pass", values, dtype=features.schema["target_pass"])
     )
+    return planted_frame, True
 
 
 def _top_skill_player(team_df: pl.DataFrame) -> str | None:
@@ -334,6 +374,25 @@ def _top_skill_player(team_df: pl.DataFrame) -> str | None:
     return max(counts.items(), key=lambda item: item[1])[0]
 
 
+def _plantable_player(features: pl.DataFrame, team: str, config: ScanConfig) -> str | None:
+    team_df = features.filter(pl.col("posteam") == team)
+    counts: dict[str, int] = {}
+    for row in team_df.iter_rows(named=True):
+        ids = row.get("offense_player_ids") or []
+        positions = row.get("offense_positions") or []
+        for idx, player_id in enumerate(ids):
+            pos = positions[idx].upper() if idx < len(positions) else ""
+            if pos in {"WR", "TE", "RB", "FB", "HB"}:
+                counts[player_id] = counts.get(player_id, 0) + 1
+    for player_id, _ in sorted(counts.items(), key=lambda item: item[1], reverse=True):
+        n_off = features.filter(
+            _plant_mask(features, team=team, player_id=player_id, config=config)
+        ).height
+        if n_off >= config.min_n:
+            return player_id
+    return None
+
+
 def run_planted_audit(
     features: pl.DataFrame,
     *,
@@ -345,7 +404,7 @@ def run_planted_audit(
 ) -> PlantedAudit:
     planted_meta: list[tuple[str, str]] = []
     for team in plant_teams:
-        player_id = _top_skill_player(features.filter(pl.col("posteam") == team))
+        player_id = _plantable_player(features, team, config)
         if player_id:
             planted_meta.append((team, player_id))
     planted_keys = [
@@ -359,17 +418,22 @@ def run_planted_audit(
     false_pos: list[int] = []
     recovered = 0
     planted_slots = 0
-    planted_teams = {team for team, _ in planted_meta}
 
     for i in range(n_simulations):
         print(f"planted simulation {i + 1}/{n_simulations}", flush=True)
         sim_rng = np.random.default_rng(seed + 1000 + i)
         frame = permute_outcomes_within_game(features, seed=seed + 2000 + i)
+        planted_this_sim: list[tuple[str, str]] = []
         for team, player_id in planted_meta:
-            frame = _plant_tell(frame, team=team, player_id=player_id, rng=sim_rng)
+            frame, planted_ok = _plant_tell(
+                frame, team=team, player_id=player_id, rng=sim_rng, config=config
+            )
+            if planted_ok:
+                planted_this_sim.append((team, player_id))
         result = _scan(frame, season=season, config=config)
         hits = 0
-        for team, player_id in planted_meta:
+        planted_teams_this_sim = {team for team, _ in planted_this_sim}
+        for team, player_id in planted_this_sim:
             planted_slots += 1
             matched = any(
                 tell.team == team
@@ -390,10 +454,10 @@ def run_planted_audit(
                 and tell.situation == "early_down"
                 and tell.cue.startswith(f"player_off:{player_id}:")
                 and tell.cue.endswith("|personnel_11")
-                for team, player_id in planted_meta
+                for team, player_id in planted_this_sim
             )
             related_hit = (
-                tell.team in planted_teams
+                tell.team in planted_teams_this_sim
                 and tell.target == "pass"
                 and tell.dimension in {"player_on_off", "personnel"}
                 and ("personnel_11" in tell.cue or tell.cue == "personnel_11")
@@ -424,27 +488,25 @@ def run_planted_audit(
     )
 
 
-def _cue_holdout_rate(features: pl.DataFrame, tell: Tell) -> tuple[int, int]:
-    team_col = "defteam" if tell.target == "blitz" else "posteam"
-    frame = features.filter(pl.col(team_col) == tell.team)
-    if tell.situation == "early_down":
-        frame = frame.filter(pl.col("is_early_down"))
-    elif tell.situation == "third_down":
-        frame = frame.filter(pl.col("is_third_down"))
-    elif tell.situation == "third_short":
-        frame = frame.filter(pl.col("is_third_short"))
-    elif tell.situation == "third_medium":
-        frame = frame.filter(pl.col("is_third_medium"))
-    elif tell.situation == "third_long":
-        frame = frame.filter(pl.col("is_third_long"))
-    elif tell.situation == "red_zone":
-        frame = frame.filter(pl.col("is_red_zone"))
-    elif tell.situation == "goal_to_go":
-        frame = frame.filter(pl.col("is_goal_to_go"))
-    elif tell.situation == "neutral":
-        frame = frame.filter(pl.col("is_neutral"))
+def _situation_frame(frame: pl.DataFrame, situation: str) -> pl.DataFrame:
+    mapping = {
+        "early_down": "is_early_down",
+        "third_down": "is_third_down",
+        "third_short": "is_third_short",
+        "third_medium": "is_third_medium",
+        "third_long": "is_third_long",
+        "red_zone": "is_red_zone",
+        "goal_to_go": "is_goal_to_go",
+        "neutral": "is_neutral",
+    }
+    column = mapping.get(situation)
+    if column and column in frame.columns:
+        return frame.filter(pl.col(column))
+    return frame
 
-    target_col = {
+
+def _target_col(tell: Tell) -> str:
+    return {
         "pass": "target_pass",
         "screen": "target_screen",
         "play_action": "target_play_action",
@@ -452,41 +514,87 @@ def _cue_holdout_rate(features: pl.DataFrame, tell: Tell) -> tuple[int, int]:
         "blitz": "target_blitz",
     }[tell.target]
 
+
+def _cue_and_complement(
+    features: pl.DataFrame,
+    tell: Tell,
+    config: ScanConfig,
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    team_col = "defteam" if tell.target == "blitz" else "posteam"
+    team_df = features.filter(pl.col(team_col) == tell.team)
+    frame = _situation_frame(team_df, tell.situation)
+    target_col = _target_col(tell)
+
     if tell.dimension == "personnel":
         group = tell.cue.split("_")[-1]
-        frame = frame.filter(pl.col("personnel_group") == group)
+        lineup = frame.filter(pl.col("valid_11")) if "valid_11" in frame.columns else frame
+        cue = lineup.filter(pl.col("personnel_group") == group)
+        complement = lineup.filter(pl.col("personnel_group") != group)
     elif tell.dimension == "player_on_off":
-        # player_off:{id}:{name}|personnel_11
-        body = tell.cue.split(":", 2)
-        player_id = body[1]
+        player_id = tell.cue.split(":", 2)[1]
         group = tell.cue.rsplit("personnel_", 1)[-1]
-        frame = frame.filter(pl.col("personnel_group") == group)
+        eligible = team_df
+        if config.player_require_appearance:
+            appeared = _player_appeared_games(team_df, player_id)
+            eligible = eligible.filter(pl.col("game_id").is_in(appeared))
+        eligible = _situation_frame(eligible, tell.situation)
+        if "valid_11" in eligible.columns:
+            eligible = eligible.filter(pl.col("valid_11"))
+        pkg = eligible.filter(pl.col("personnel_group") == group)
+        on_df = pkg.filter(pl.col("offense_player_ids").list.contains(player_id))
+        off_df = pkg.filter(~pl.col("offense_player_ids").list.contains(player_id))
         if tell.cue.startswith("player_off:"):
-            frame = frame.filter(~pl.col("offense_player_ids").list.contains(player_id))
+            cue, complement = off_df, on_df
         else:
-            frame = frame.filter(pl.col("offense_player_ids").list.contains(player_id))
-        if "valid_11" in frame.columns:
-            frame = frame.filter(pl.col("valid_11"))
+            cue, complement = on_df, off_df
     elif tell.dimension == "formation":
         formation = tell.cue.removeprefix("formation_")
         if formation == "EMPTY" and "is_empty" in frame.columns:
-            frame = frame.filter(pl.col("is_empty"))
+            known = frame.filter(pl.col("is_empty").is_not_null())
+            cue = known.filter(pl.col("is_empty"))
+            complement = known.filter(~pl.col("is_empty"))
         else:
-            frame = frame.filter(pl.col("formation") == formation)
+            cue = frame.filter(pl.col("formation") == formation)
+            complement = frame.filter(
+                pl.col("formation").is_not_null() & (pl.col("formation") != formation)
+            )
     elif tell.dimension == "motion":
-        want = tell.cue.endswith("motion_yes")
-        frame = frame.filter(pl.col("is_motion") == want)
+        known = frame.filter(pl.col("is_motion").is_not_null())
+        if tell.cue.endswith("motion_yes"):
+            cue, complement = known.filter(pl.col("is_motion")), known.filter(~pl.col("is_motion"))
+        else:
+            cue, complement = known.filter(~pl.col("is_motion")), known.filter(pl.col("is_motion"))
     elif tell.dimension == "interaction":
-        # personnel_11&motion_yes
         group = "11"
         if "personnel_" in tell.cue:
             group = tell.cue.split("personnel_", 1)[1].split("&", 1)[0]
-        frame = frame.filter((pl.col("personnel_group") == group) & pl.col("is_motion"))
+        pkg = frame.filter(pl.col("personnel_group") == group)
+        known = pkg.filter(pl.col("is_motion").is_not_null())
+        cue = known.filter(pl.col("is_motion"))
+        complement = known.filter(~pl.col("is_motion"))
+    else:
+        cue, complement = frame, frame.head(0)
 
-    eligible = frame.filter(pl.col(target_col).is_not_null())
-    n = eligible.height
-    k = int(eligible[target_col].sum()) if n else 0
+    return (
+        cue.filter(pl.col(target_col).is_not_null()),
+        complement.filter(pl.col(target_col).is_not_null()),
+    )
+
+
+def _rate(frame: pl.DataFrame, target_col: str) -> tuple[int, int]:
+    n = frame.height
+    k = int(frame[target_col].sum()) if n else 0
     return k, n
+
+
+def _cue_holdout_rate(
+    features: pl.DataFrame, tell: Tell, config: ScanConfig
+) -> tuple[int, int, int, int]:
+    cue, complement = _cue_and_complement(features, tell, config)
+    target_col = _target_col(tell)
+    k, n = _rate(cue, target_col)
+    ck, cn = _rate(complement, target_col)
+    return k, n, ck, cn
 
 
 def run_temporal_holdout(
@@ -503,15 +611,16 @@ def run_temporal_holdout(
     selected = _scan(train, season=season, config=config)
     rows: list[HoldoutTell] = []
     for tell in selected.tells:
-        k, n = _cue_holdout_rate(test, tell)
+        k, n, ck, cn = _cue_holdout_rate(test, tell, config)
         holdout_raw = (k / n) if n else None
+        complement_raw = (ck / cn) if cn else None
         direction_match = None
         calib = None
-        if holdout_raw is not None:
+        if holdout_raw is not None and complement_raw is not None:
             if tell.direction == "high":
-                direction_match = holdout_raw >= tell.team_baseline
+                direction_match = holdout_raw >= complement_raw
             else:
-                direction_match = holdout_raw <= tell.team_baseline
+                direction_match = holdout_raw <= complement_raw
             calib = abs(holdout_raw - tell.shrunk_rate)
         rows.append(
             HoldoutTell(
@@ -530,7 +639,7 @@ def run_temporal_holdout(
                 abs_calibration_error=calib,
             )
         )
-    evaluated = [row for row in rows if row.holdout_n > 0]
+    evaluated = [row for row in rows if row.holdout_n > 0 and row.direction_match is not None]
     match_rate = (
         float(np.mean([1.0 if row.direction_match else 0.0 for row in evaluated]))
         if evaluated

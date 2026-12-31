@@ -2,7 +2,7 @@
 
 Play-by-play, participation, FTN charting, players, weekly rosters, schedules, and snap counts from nflverse. FTN charting and 2023+ participation © FTN Data via nflverse, licensed CC-BY-SA 4.0. Participation 2016-2022 © NFL Next Gen Stats via nflverse. Snap counts © Pro Football Reference via nflverse. Derived tables were modified by NFL-Personnel-Tell (joined, filtered, aggregated, and scored). This report is nflverse-only and contains no Fantasy Points Data.
 
-Generated at 2026-12-31 05:10 UTC.
+Generated at 2026-12-31 07:00 UTC.
 Season: **2025**. Team: **NE**. Player: **Mack Hollins** (`00-0033555`).
 
 ## Original source
@@ -285,9 +285,9 @@ Each simulation starts from a within-game null permutation, then plants a high e
 Tells were selected on weeks 1-9 and scored on weeks 10-22 without refitting selection.
 
 - Selected on train: 635
-- Evaluated on holdout (n>0): 632
-- Direction match rate: 97.5%
-- Mean |holdout raw - train shrunk|: 7.7%
+- Evaluated on holdout (n>0): 630
+- Direction match rate (holdout cue vs holdout complement): 97.0%
+- Mean |holdout raw - train shrunk|: 7.5%
 - Mean train shrunk rate: 48.6%
 - Mean holdout raw rate: 49.2%
 

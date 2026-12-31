@@ -267,9 +267,9 @@ def _render_audit(audit: LeagueAudit) -> list[str]:
         "| --- | ---: | ---: |",
     ]
     observed_map = {row.team: row.discoveries for row in null.per_team_observed}
-    null_map = {row.team: row.discoveries for row in null.per_team_mean_null}
+    null_map = {row.team: row.mean_discoveries for row in null.per_team_mean_null}
     for team in observed_map:
-        mean_null = null_map.get(team, 0) / null.n_permutations if null.n_permutations else 0.0
+        mean_null = null_map.get(team, 0.0)
         lines.append(f"| {team} | {observed_map[team]} | {mean_null:.2f} |")
 
     lines.extend(
@@ -299,7 +299,7 @@ def _render_audit(audit: LeagueAudit) -> list[str]:
             "",
             f"- Selected on train: {holdout.n_selected}",
             f"- Evaluated on holdout (n>0): {holdout.n_evaluated}",
-            f"- Direction match rate: {_pct(holdout.direction_match_rate)}",
+            f"- Direction match rate (holdout cue vs holdout complement): {_pct(holdout.direction_match_rate)}",
             f"- Mean |holdout raw - train shrunk|: {_pct(holdout.mean_abs_calibration_error)}",
             f"- Mean train shrunk rate: {_pct(holdout.mean_train_shrunk)}",
             f"- Mean holdout raw rate: {_pct(holdout.mean_holdout_raw)}",

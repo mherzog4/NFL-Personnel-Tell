@@ -181,6 +181,16 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _json_safe(value: object) -> object:
+    if isinstance(value, float) and (value != value or value in {float("inf"), float("-inf")}):
+        return None
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def _cmd_benchmark_hollins(args: argparse.Namespace) -> int:
     config = ScanConfig(
         min_n=args.min_n,
@@ -267,7 +277,9 @@ def _cmd_benchmark_hollins(args: argparse.Namespace) -> int:
         payload = {"benchmark": bench.as_dict()}
         if audit is not None:
             payload["audit"] = audit.as_dict()
-        Path(args.json_out).write_text(json.dumps(payload, indent=2, default=str))
+        Path(args.json_out).write_text(
+            json.dumps(_json_safe(payload), indent=2, default=str, allow_nan=False)
+        )
         print(f"Wrote {args.json_out}")
     return 0
 

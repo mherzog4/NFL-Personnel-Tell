@@ -17,6 +17,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
            →  stats/ (hierarchical EB shrinkage, binomial tests, BH-FDR)
            →  scanner/ + CLI (JSON, CSV, coach-ready Markdown)
            →  brief/ (`nfl-tell brief`: 1-page MD/HTML/PDF + citations CSV)
+           →  explorer/ + web/ (`nfl-tell explorer-export`: static JSON + Vite explorer)
 ```
 
 | Module | Role |
@@ -26,6 +27,8 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
 | `stats/` | League → team → cue empirical-Bayes pooling, exact binomial tests, BH-FDR. |
 | `scanner/` | Predeclared scan grid across 32 teams, five targets, and tell dimensions. |
 | `brief/` | Weekly 1-page US Letter self-scout and opponent-tell briefs. |
+| `explorer/` | Chunked static snapshot exporter for the public web explorer. |
+| `web/` | Vite + React explorer: 32 teams, shareable filters, citation drill-down. |
 
 ## Quickstart
 
@@ -76,6 +79,24 @@ uv run nfl-tell brief --team NE --opponent BUF --season 2023 --week 9 \
 PDF export uses WeasyPrint and needs its native libraries (`pango`, `cairo`,
 `harfbuzz`). CI installs those on Ubuntu. Markdown, HTML, and the citations CSV
 do not need the PDF stack.
+
+Export a static snapshot and open the public explorer. The committed snapshot
+is the live 2025 nflverse scan through week 22, covering all 32 teams and the
+Mack Hollins Patriots tell. A fixture demo remains available for offline use:
+
+```bash
+uv run nfl-tell explorer-export --demo --out-dir web/public/data
+uv run nfl-tell explorer-export --season 2025 --offline --out-dir web/public/data
+uv run nfl-tell explorer-export --from-scan out/tells.json --from-features out/features.parquet --out-dir web/public/data
+
+cd web
+npm install
+npm run dev
+```
+
+The explorer loads `manifest.json` first, then one `teams/{TEAM}.json` chunk.
+Filters persist in the URL. Displayed `q`-values are the original full-scan FDR
+values; changing filters never recomputes FDR.
 
 
 ## Statistical methodology
@@ -128,14 +149,21 @@ uv sync --group dev
 uv run ruff check src tests
 uv run ruff format --check src tests
 uv run pytest
+uv run nfl-tell check-boundary --root .
+
+cd web
+npm install
+npm test
+npm run build
 ```
 
-CI runs the same lint and offline pytest suite. Tests use synthetic fixtures and
-do not call the network.
+CI runs the Python lint/offline pytest suite and the `web/` typecheck, unit
+tests, and production build. Tests use synthetic fixtures and do not call the
+network.
 
 ## Scope of v1
 
 Included: ingestion, feature builder, statistical engine, scanner, CLI
-exports, the live-data Hollins benchmark / 32-team audit, and the 1-page
-weekly coach-ready brief generator. A public explorer, visual cards, and
-in-season automation are later deliverables.
+exports, the live-data Hollins benchmark / 32-team audit, the 1-page weekly
+coach-ready brief generator, and the public personnel-tell explorer. Visual
+cards and in-season automation are later deliverables.

@@ -1,0 +1,86 @@
+import { DEFAULT_FILTERS } from "./filters";
+import type { ExplorerFilters, Mode, SortKey } from "./types";
+
+const SORT_KEYS: SortKey[] = [
+  "q_value",
+  "n",
+  "lift_vs_team",
+  "shrunk_rate",
+  "raw_rate",
+  "cue_plain",
+];
+
+function asMode(value: string | null): Mode {
+  return value === "opponent" ? "opponent" : "self";
+}
+
+function asSort(value: string | null): SortKey {
+  return SORT_KEYS.includes(value as SortKey) ? (value as SortKey) : DEFAULT_FILTERS.sort;
+}
+
+function asNumber(value: string | null, fallback: number): number {
+  if (value === null || value === "") return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function parseFilters(search: string): ExplorerFilters {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  return {
+    team: (params.get("team") || DEFAULT_FILTERS.team).toUpperCase(),
+    opponent: (params.get("opponent") || "").toUpperCase(),
+    mode: asMode(params.get("mode")),
+    snapshot: params.get("snapshot") || "",
+    season: params.get("season") || "",
+    target: params.get("target") || "",
+    cue: params.get("cue") || "",
+    down: params.get("down") || "",
+    distance: params.get("distance") || "",
+    zone: params.get("zone") || "",
+    score: params.get("score") || "",
+    min_n: asNumber(params.get("min_n"), DEFAULT_FILTERS.min_n),
+    max_q: asNumber(params.get("max_q"), DEFAULT_FILTERS.max_q),
+    tell: params.get("tell") || "",
+    query: params.get("query") || "",
+    sort: asSort(params.get("sort")),
+    dir: params.get("dir") === "desc" ? "desc" : "asc",
+  };
+}
+
+export function serializeFilters(filters: ExplorerFilters): string {
+  const params = new URLSearchParams();
+  const entries: Array<[string, string]> = [
+    ["team", filters.team],
+    ["opponent", filters.opponent],
+    ["mode", filters.mode],
+    ["snapshot", filters.snapshot],
+    ["season", filters.season],
+    ["target", filters.target],
+    ["cue", filters.cue],
+    ["down", filters.down],
+    ["distance", filters.distance],
+    ["zone", filters.zone],
+    ["score", filters.score],
+    ["min_n", String(filters.min_n)],
+    ["max_q", String(filters.max_q)],
+    ["tell", filters.tell],
+    ["query", filters.query],
+    ["sort", filters.sort],
+    ["dir", filters.dir],
+  ];
+  for (const [key, value] of entries) {
+    if (!value) continue;
+    if (key === "team" && value === DEFAULT_FILTERS.team && filters.mode === "self") {
+      params.set(key, value);
+      continue;
+    }
+    params.set(key, value);
+  }
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}
+
+export function writeFilters(filters: ExplorerFilters): void {
+  const next = `${window.location.pathname}${serializeFilters(filters)}${window.location.hash}`;
+  window.history.replaceState(null, "", next);
+}

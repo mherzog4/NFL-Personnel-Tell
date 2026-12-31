@@ -17,6 +17,8 @@ from nfl_personnel_tell.config import DEFAULT_CACHE_DIR, ScanConfig
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
 from nfl_personnel_tell.data.cache import CacheMissError
 from nfl_personnel_tell.data.loader import NflverseLoader, load_season_bundle
+from nfl_personnel_tell.explorer.demo import build_demo_features
+from nfl_personnel_tell.explorer.export import export_explorer_snapshot
 from nfl_personnel_tell.features.builder import build_feature_table
 from nfl_personnel_tell.models import ScanResult
 from nfl_personnel_tell.scanner.export import export_scan
@@ -137,6 +139,40 @@ def build_parser() -> argparse.ArgumentParser:
     brief.add_argument("--q-threshold", type=float, default=0.05)
     brief.add_argument("--min-lift", type=float, default=0.10)
     brief.add_argument("--tells-per-section", type=int, default=3)
+
+    explorer = sub.add_parser(
+        "explorer-export",
+        help="Export a chunked static JSON snapshot for the public web explorer",
+    )
+    explorer.add_argument("--season", help="Season or range, e.g. 2025")
+    explorer.add_argument("--weeks", help="Week or range, e.g. 1-18")
+    explorer.add_argument(
+        "--from-scan",
+        help="Existing ScanResult JSON from nfl-tell scan; skips a new scan",
+    )
+    explorer.add_argument(
+        "--from-features",
+        help="Local feature parquet used to scan and to enrich play citations",
+    )
+    explorer.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
+    explorer.add_argument("--out-dir", default="web/public/data")
+    explorer.add_argument("--snapshot-id", help="Snapshot id written into the manifest")
+    explorer.add_argument("--offline", action="store_true")
+    explorer.add_argument("--refresh", action="store_true")
+    explorer.add_argument("--min-n", type=int, default=20)
+    explorer.add_argument("--min-games", type=int, default=3)
+    explorer.add_argument("--q-threshold", type=float, default=0.05)
+    explorer.add_argument("--min-lift", type=float, default=0.10)
+    explorer.add_argument(
+        "--max-citations",
+        type=int,
+        help="Optional cap on citations stored per tell; omit to keep every play",
+    )
+    explorer.add_argument(
+        "--demo",
+        action="store_true",
+        help="Scan the built-in 32-team fixture, including the Mack Hollins Patriots tell",
+    )
     return parser
 
 
@@ -500,6 +536,88 @@ def _cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+def _load_scan_result(path: str | Path) -> ScanResult:
+    payload = json.loads(Path(path).read_text())
+    return ScanResult.model_validate(payload)
+
+
+def _cmd_explorer_export(args: argparse.Namespace) -> int:
+    config = ScanConfig(
+        min_n=args.min_n,
+        min_games=args.min_games,
+        q_threshold=args.q_threshold,
+        min_lift=args.min_lift,
+    )
+    features: pl.DataFrame | None = None
+    demo = bool(args.demo)
+    source = "nflverse"
+    demo_note = None
+
+    if demo:
+        features = build_demo_features()
+        result = scan_features(features, teams=list(NFL_TEAMS), season=2025, config=config)
+        source = "fixture"
+        demo_note = (
+            "Committed demo snapshot scored by the v1 engine on a 32-team fixture. "
+            "Includes the Mack Hollins Patriots early-down 11-personnel tell. "
+            "Replace this snapshot with a live nflverse export via nfl-tell explorer-export."
+        )
+    elif args.from_scan:
+        result = _load_scan_result(args.from_scan)
+        if args.from_features:
+            features = pl.read_parquet(args.from_features)
+    elif args.from_features:
+        features = pl.read_parquet(args.from_features)
+        if args.season and "season" in features.columns:
+            seasons = _parse_seasons(args.season)
+            features = features.filter(pl.col("season").is_in(seasons))
+        if args.weeks and "week" in features.columns:
+            weeks = _parse_weeks(args.weeks)
+            if weeks:
+                features = features.filter(pl.col("week").is_between(weeks[0], weeks[1]))
+        season = None
+        if args.season:
+            parsed = _parse_seasons(args.season)
+            season = parsed[0] if len(set(parsed)) == 1 else None
+        result = scan_features(features, teams=list(NFL_TEAMS), season=season, config=config)
+    else:
+        if not args.season:
+            print(
+                "Provide --season, --from-scan, --from-features, or --demo",
+                file=sys.stderr,
+            )
+            return 2
+        seasons = _parse_seasons(args.season)
+        weeks = _parse_weeks(args.weeks)
+        result, features = scan_season(
+            seasons=seasons if len(seasons) > 1 else seasons[0],
+            weeks=weeks,
+            teams=list(NFL_TEAMS),
+            cache_dir=args.cache_dir,
+            offline=args.offline,
+            refresh=args.refresh,
+            config=config,
+        )
+
+    written = export_explorer_snapshot(
+        result,
+        args.out_dir,
+        features=features,
+        snapshot_id=args.snapshot_id,
+        max_citations=args.max_citations,
+        demo=demo,
+        demo_note=demo_note,
+        source=source,
+    )
+    print(
+        f"Exported {sum(1 for tell in result.tells if tell.surfaced)} tells "
+        f"from {result.family_size} hypotheses to {args.out_dir}"
+    )
+    print(f"manifest: {written['manifest']}")
+    print(f"team chunks: {len(NFL_TEAMS)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -513,6 +631,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_benchmark_hollins(args)
     if args.command == "brief":
         return _cmd_brief(args)
+    if args.command == "explorer-export":
+        return _cmd_explorer_export(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

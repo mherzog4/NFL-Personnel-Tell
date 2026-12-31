@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { coachingNote, snapshotOptionLabel, tellHeadline, tellTakeaway } from "./copy";
+import {
+  coachingNote,
+  snapshotOptionLabel,
+  tellHeadline,
+  tellMatchesSearch,
+  tellTakeaway,
+} from "./copy";
 import type { ExplorerTell, SnapshotInfo } from "./types";
 
 function tell(partial: Partial<ExplorerTell> = {}): ExplorerTell {
@@ -40,6 +46,41 @@ function tell(partial: Partial<ExplorerTell> = {}): ExplorerTell {
   };
 }
 
+function lowRunTell(): ExplorerTell {
+  return tell({
+    id: "NE|2026|formation_UNDER CENTER|early_down|pass|low",
+    cue: "formation_UNDER CENTER",
+    cue_plain: "under center",
+    direction: "low",
+    predicted_call: "run",
+    n: 311,
+    k: 91,
+    raw_rate: 0.29260450160771706,
+    shrunk_rate: 0.29925500249635856,
+    ci_low: 0.2501009221154171,
+    ci_high: 0.3508150314994809,
+    team_baseline: 0.7039876060763701,
+    league_baseline: 0.5443502177400871,
+    lift_vs_team: -0.40473260358001156,
+    citations: [
+      {
+        game_id: "2026_03_NE_NYJ",
+        play_id: 1842,
+        week: 3,
+        opponent: "NYJ",
+        qtr: 2,
+        clock: "8:11",
+        down: 1,
+        ydstogo: 10,
+        formation: "UNDER CENTER",
+        outcome: "run",
+        desc: "rush for 4 yards",
+        kind: "support",
+      },
+    ],
+  });
+}
+
 describe("plain-English tell copy", () => {
   it("leads with a field-level headline instead of internal tokens", () => {
     expect(tellHeadline(tell())).toBe("Shotgun on early downs points to a pass");
@@ -62,9 +103,34 @@ describe("plain-English tell copy", () => {
     );
   });
 
+  it("aligns a low-direction takeaway with the predicted run rate", () => {
+    expect(tellHeadline(lowRunTell())).toBe("Under center on early downs points to a run");
+    expect(tellTakeaway(lowRunTell(), "New England Patriots")).toBe(
+      "When the New England Patriots show under center on early downs, they run 70.1% of the time, versus 29.6% otherwise.",
+    );
+    expect(coachingNote(lowRunTell(), "New England Patriots")).toContain("tendency toward run");
+    expect(coachingNote(lowRunTell(), "New England Patriots")).toContain("above the team baseline");
+  });
+
   it("keeps a coaching note in plain English", () => {
     expect(coachingNote(tell(), "New England Patriots")).toContain("tendency toward pass");
     expect(coachingNote(tell(), "New England Patriots")).not.toMatch(/qb_|is_|formation_/);
+  });
+});
+
+describe("tell search", () => {
+  it("matches plain-English headline and takeaway copy", () => {
+    expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "points to a run")).toBe(true);
+    expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "they run 70.1%")).toBe(true);
+  });
+
+  it("matches raw cue, target, and citation identifiers", () => {
+    const row = lowRunTell();
+    expect(tellMatchesSearch(row, "New England Patriots", "formation_UNDER CENTER")).toBe(true);
+    expect(tellMatchesSearch(row, "New England Patriots", "play_action")).toBe(false);
+    expect(tellMatchesSearch(row, "New England Patriots", "pass")).toBe(true);
+    expect(tellMatchesSearch(row, "New England Patriots", "2026_03_NE_NYJ")).toBe(true);
+    expect(tellMatchesSearch(row, "New England Patriots", "1842")).toBe(true);
   });
 });
 

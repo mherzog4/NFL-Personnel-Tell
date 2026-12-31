@@ -112,8 +112,9 @@ def self_scout_suggestion(tell: Tell) -> str:
             "before they load the box unpunished."
         )
     if tell.target == "play_action" and tell.direction == "high":
+        look = package if package == "the same personnel package" else f"the same {package} look"
         return (
-            f"Keep the run fake honest, then show the same {package} look without "
+            f"Keep the run fake honest, then show {look} without "
             "play-action so the second-level defenders cannot jump the boot."
         )
     if tell.target == "screen" and tell.direction == "high":

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FILTERS, filterTells, sortTells } from "./filters";
+import {
+  DEFAULT_FILTERS,
+  currentSituation,
+  emptyStateMessage,
+  filterTells,
+  resolveSelectedTell,
+  situationPatch,
+  sortTells,
+} from "./filters";
 import { parseFilters, serializeFilters } from "./urlState";
 import type { ExplorerTell } from "./types";
 
@@ -81,6 +89,46 @@ describe("sortTells", () => {
     const rows = [tell({ id: "b", q_value: 0.04 }), tell({ id: "a", q_value: 0.002 })];
     expect(sortTells(rows, "q_value", "asc").map((row) => row.id)).toEqual(["a", "b"]);
   });
+
+  it("sorts low-direction tells by the predicted-call rate", () => {
+    const runTell = tell({
+      id: "run",
+      direction: "low",
+      predicted_call: "run",
+      shrunk_rate: 0.299,
+    });
+    const passTell = tell({
+      id: "pass",
+      direction: "high",
+      predicted_call: "pass",
+      shrunk_rate: 0.55,
+    });
+    expect(sortTells([passTell, runTell], "shrunk_rate", "desc").map((row) => row.id)).toEqual([
+      "run",
+      "pass",
+    ]);
+  });
+});
+
+describe("selection and situation filters", () => {
+  it("selects the first visible tell when the current selection is hidden", () => {
+    const rows = [tell({ id: "keep" }), tell({ id: "hide", target: "screen" })];
+    const visible = filterTells(rows, { ...DEFAULT_FILTERS, target: "pass" });
+    expect(resolveSelectedTell(visible, "hide")?.id).toBe("keep");
+    expect(resolveSelectedTell([], "hide")).toBeNull();
+  });
+
+  it("keeps the situation control aligned when distance is also set", () => {
+    const filters = { ...DEFAULT_FILTERS, down: "third", distance: "short" };
+    expect(currentSituation(filters)).toBe("third");
+    expect(situationPatch("")).toEqual({ down: "", distance: "", zone: "", score: "" });
+  });
+
+  it("explains an empty search result without implying FDR was recomputed", () => {
+    const message = emptyStateMessage({ ...DEFAULT_FILTERS, search: "no-such-cue" }, 4, "no-such-cue");
+    expect(message).toContain("No tells match this search");
+    expect(message).toContain("citation identifiers");
+  });
 });
 
 describe("url state", () => {
@@ -96,6 +144,7 @@ describe("url state", () => {
       min_n: 30,
       max_q: 0.01,
       tell: "NE|2025|x",
+      search: "under center",
     };
     const parsed = parseFilters(serializeFilters(original));
     expect(parsed.team).toBe("BUF");
@@ -107,5 +156,6 @@ describe("url state", () => {
     expect(parsed.min_n).toBe(30);
     expect(parsed.max_q).toBe(0.01);
     expect(parsed.tell).toBe("NE|2025|x");
+    expect(parsed.search).toBe("under center");
   });
 });

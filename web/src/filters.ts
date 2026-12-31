@@ -1,3 +1,4 @@
+import { displayRates } from "./rates";
 import type { ExplorerFilters, ExplorerTell, SortKey } from "./types";
 
 export const DEFAULT_FILTERS: ExplorerFilters = {
@@ -16,6 +17,7 @@ export const DEFAULT_FILTERS: ExplorerFilters = {
   max_q: 0.05,
   tell: "",
   query: "",
+  search: "",
   sort: "q_value",
   dir: "asc",
 };
@@ -46,9 +48,16 @@ export function filterTells(tells: ExplorerTell[], filters: ExplorerFilters): Ex
   });
 }
 
+function sortValue(tell: ExplorerTell, key: SortKey): string | number {
+  if (key === "raw_rate" || key === "shrunk_rate" || key === "lift_vs_team") {
+    return displayRates(tell)[key];
+  }
+  return tell[key];
+}
+
 function compare(a: ExplorerTell, b: ExplorerTell, key: SortKey): number {
-  const left = a[key];
-  const right = b[key];
+  const left = sortValue(a, key);
+  const right = sortValue(b, key);
   if (typeof left === "string" && typeof right === "string") {
     return left.localeCompare(right);
   }
@@ -71,6 +80,14 @@ export function sortTells(
 export function activeTeam(filters: ExplorerFilters): string {
   if (filters.mode === "opponent" && filters.opponent) return filters.opponent;
   return filters.team;
+}
+
+export function resolveSelectedTell(
+  visible: ExplorerTell[],
+  selectedId: string,
+): ExplorerTell | null {
+  if (visible.length === 0) return null;
+  return visible.find((tell) => tell.id === selectedId) ?? visible[0] ?? null;
 }
 
 export function citationHaystack(tell: ExplorerTell): string {
@@ -126,12 +143,44 @@ export function formatQ(value: number): string {
   return value.toFixed(3);
 }
 
-export function emptyStateMessage(filters: ExplorerFilters, loadedCount: number): string {
+export function currentSituation(filters: ExplorerFilters): string {
+  if (filters.score === "neutral" && !filters.down && !filters.distance && !filters.zone) {
+    return "neutral";
+  }
+  if (filters.zone === "red_zone" && !filters.down && !filters.distance && !filters.score) {
+    return "red_zone";
+  }
+  if (filters.zone === "goal_to_go" && !filters.down && !filters.distance && !filters.score) {
+    return "goal_to_go";
+  }
+  if (filters.down === "early" && !filters.zone && !filters.score) return "early";
+  if (filters.down === "third" && !filters.zone && !filters.score) return "third";
+  return "";
+}
+
+export function situationPatch(value: string): Partial<ExplorerFilters> {
+  const clear = { down: "", distance: "", zone: "", score: "" };
+  if (value === "early") return { ...clear, down: "early" };
+  if (value === "third") return { ...clear, down: "third" };
+  if (value === "red_zone") return { ...clear, zone: "red_zone" };
+  if (value === "goal_to_go") return { ...clear, zone: "goal_to_go" };
+  if (value === "neutral") return { ...clear, score: "neutral" };
+  return clear;
+}
+
+export function emptyStateMessage(
+  filters: ExplorerFilters,
+  loadedCount: number,
+  search = "",
+): string {
   if (filters.mode === "opponent" && !filters.opponent) {
     return "Choose an opponent to see the tells you should prepare for. Opponent Tells shows that club's validated cues, not a rescan of this week's matchup.";
   }
   if (loadedCount === 0) {
     return "This snapshot has no surfaced tells for the selected team. The engine withheld every candidate that failed sample-size, lift, credible-interval, or FDR filters.";
+  }
+  if (search.trim()) {
+    return "No tells match this search. Search looks at the headline, takeaway, cue, call, and film citation identifiers. Clear the search or relax a filter to see the original scan results.";
   }
   return "No reliable tells match the active filters. Displayed q-values are the original full-scan FDR values; tightening min n or max q only hides rows, it never recomputes FDR. Relax a situational filter or raise max q to inspect tells that still cleared the original scan.";
 }

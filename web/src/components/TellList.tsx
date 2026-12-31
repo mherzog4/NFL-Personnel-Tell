@@ -1,5 +1,6 @@
 import { tellHeadline, tellTakeaway } from "../copy";
 import { formatPct, formatQ } from "../filters";
+import { displayRates } from "../rates";
 import type { ExplorerTell, SortKey } from "../types";
 import { RateChart } from "./RateChart";
 
@@ -62,7 +63,7 @@ export function TellList({ tells, selectedId, teamName, sort, dir, onSelect, onS
                     n={tell.n} · {tell.n_games} games · q={formatQ(tell.q_value)}
                   </span>
                 </span>
-                <span className="tell-rate">{formatPct(tell.shrunk_rate)}</span>
+                <span className="tell-rate">{formatPct(displayRates(tell).shrunk_rate)}</span>
               </button>
             </li>
           );

@@ -1,4 +1,5 @@
-import { formatPct } from "./filters";
+import { citationHaystack, formatPct } from "./filters";
+import { displayRates } from "./rates";
 import type { ExplorerTell, SnapshotInfo } from "./types";
 
 const CALL_NOUN: Record<string, string> = {
@@ -64,8 +65,9 @@ export function tellTakeaway(tell: ExplorerTell, teamName: string): string {
   const club = clubPhrase(teamName || tell.team);
   const cue = tell.cue_plain;
   const situation = situationPhrase(tell.situation_plain);
-  const rate = formatPct(tell.shrunk_rate);
-  const baseline = formatPct(tell.team_baseline);
+  const rates = displayRates(tell);
+  const rate = formatPct(rates.shrunk_rate);
+  const baseline = formatPct(rates.team_baseline);
   const verb = CALL_VERB[tell.predicted_call] ?? tell.predicted_call;
   const when = situation ? `show ${cue} ${situation}` : `show ${cue}`;
 
@@ -80,7 +82,8 @@ export function coachingNote(tell: ExplorerTell, teamName: string): string {
   const cue = tell.cue_plain;
   const situation = situationPhrase(tell.situation_plain);
   const look = situation ? `${cue} ${situation}` : cue;
-  const lift = tell.shrunk_rate - tell.team_baseline;
+  const rates = displayRates(tell);
+  const lift = rates.shrunk_rate - rates.team_baseline;
   const gap = formatPct(Math.abs(lift));
   const direction = lift >= 0 ? "above" : "below";
 
@@ -95,12 +98,26 @@ export function tellSearchHaystack(tell: ExplorerTell, teamName: string): string
   return [
     tellHeadline(tell),
     tellTakeaway(tell, teamName),
+    tell.id,
+    tell.cue,
     tell.cue_plain,
+    tell.cue_type,
+    tell.target,
+    tell.target.replaceAll("_", " "),
+    tell.situation,
     tell.situation_plain,
     tell.predicted_call,
+    tell.direction,
     tell.team,
     teamName,
+    citationHaystack(tell),
   ]
     .join(" ")
     .toLowerCase();
+}
+
+export function tellMatchesSearch(tell: ExplorerTell, teamName: string, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return tellSearchHaystack(tell, teamName).includes(needle);
 }

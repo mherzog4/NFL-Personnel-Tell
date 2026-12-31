@@ -2,18 +2,28 @@ import { useEffect, useMemo, useState } from "react";
 import { CitationTable } from "./components/CitationTable";
 import { RateChart } from "./components/RateChart";
 import { TellList } from "./components/TellList";
-import { coachingNote, snapshotOptionLabel, tellHeadline, tellSearchHaystack, tellTakeaway } from "./copy";
+import {
+  coachingNote,
+  snapshotOptionLabel,
+  tellHeadline,
+  tellMatchesSearch,
+  tellTakeaway,
+} from "./copy";
 import { downloadBlob, loadManifest, loadSnapshotManifest, loadTeamChunk } from "./data";
 import { attributionNotice, citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
 import {
   activeTeam,
+  currentSituation,
   emptyStateMessage,
   filterCitations,
   filterTells,
   formatPct,
   formatQ,
+  resolveSelectedTell,
+  situationPatch,
   sortTells,
 } from "./filters";
+import { displayRates } from "./rates";
 import type { ExplorerFilters, ExplorerManifest, SortKey, TeamChunk } from "./types";
 import { parseFilters, writeFilters } from "./urlState";
 
@@ -53,7 +63,6 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
-  const [listQuery, setListQuery] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
 
   const teamToLoad = activeTeam(filters);
@@ -147,14 +156,21 @@ export function App() {
   const visible = useMemo(() => {
     const rows = chunk?.tells ?? [];
     const filtered = sortTells(filterTells(rows, filters), filters.sort, filters.dir);
-    const needle = listQuery.trim().toLowerCase();
-    if (!needle) return filtered;
-    return filtered.filter((tell) => tellSearchHaystack(tell, teamName).includes(needle));
-  }, [chunk, filters, listQuery, teamName]);
+    return filtered.filter((tell) => tellMatchesSearch(tell, teamName, filters.search));
+  }, [chunk, filters, teamName]);
 
-  const selected = visible.find((tell) => tell.id === filters.tell) ?? visible[0] ?? null;
+  const selected = resolveSelectedTell(visible, filters.tell);
+  const selectedRates = selected ? displayRates(selected) : null;
   const citations = selected ? filterCitations(selected, filters.query) : [];
   const situationValue = currentSituation(filters);
+
+  useEffect(() => {
+    if (loading) return;
+    const nextTell = selected?.id ?? "";
+    if (filters.tell === nextTell) return;
+    if (!filters.tell && nextTell) return;
+    setFilters((current) => ({ ...current, tell: nextTell }));
+  }, [loading, selected, filters.tell]);
 
   function update(patch: Partial<ExplorerFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -333,9 +349,9 @@ export function App() {
           Search
           <input
             type="search"
-            value={listQuery}
-            onChange={(event) => setListQuery(event.target.value)}
-            placeholder="Shotgun, motion, red zone"
+            value={filters.search}
+            onChange={(event) => update({ search: event.target.value })}
+            placeholder="Shotgun, motion, red zone, game_id"
           />
         </label>
         <button
@@ -424,7 +440,9 @@ export function App() {
           </div>
           {loading ? <p className="status-line">Loading tells…</p> : null}
           {!loading && visible.length === 0 ? (
-            <p className="empty-state">{emptyStateMessage(filters, chunk?.tells.length ?? 0)}</p>
+            <p className="empty-state">
+              {emptyStateMessage(filters, chunk?.tells.length ?? 0, filters.search)}
+            </p>
           ) : null}
           {!loading && visible.length > 0 ? (
             <TellList
@@ -440,14 +458,14 @@ export function App() {
         </section>
 
         <aside className="detail-panel" aria-live="polite">
-          {selected ? (
+          {selected && selectedRates ? (
             <>
               <p className="detail-kicker">
                 {teamName}
                 {selected.season != null ? ` · ${selected.season}` : ""}
               </p>
               <h2>{tellHeadline(selected)}</h2>
-              <p className="hero-rate">{formatPct(selected.shrunk_rate)}</p>
+              <p className="hero-rate">{formatPct(selectedRates.shrunk_rate)}</p>
               <p className="detail-takeaway">{tellTakeaway(selected, teamName)}</p>
               <RateChart tell={selected} />
               <dl className="stat-grid">
@@ -457,25 +475,25 @@ export function App() {
                 </div>
                 <div>
                   <dt>Raw</dt>
-                  <dd>{formatPct(selected.raw_rate)}</dd>
+                  <dd>{formatPct(selectedRates.raw_rate)}</dd>
                 </div>
                 <div>
                   <dt>Shrunk</dt>
-                  <dd>{formatPct(selected.shrunk_rate)}</dd>
+                  <dd>{formatPct(selectedRates.shrunk_rate)}</dd>
                 </div>
                 <div>
                   <dt>95% CI</dt>
                   <dd>
-                    {formatPct(selected.ci_low)}–{formatPct(selected.ci_high)}
+                    {formatPct(selectedRates.ci_low)}–{formatPct(selectedRates.ci_high)}
                   </dd>
                 </div>
                 <div>
                   <dt>Team baseline</dt>
-                  <dd>{formatPct(selected.team_baseline)}</dd>
+                  <dd>{formatPct(selectedRates.team_baseline)}</dd>
                 </div>
                 <div>
                   <dt>League baseline</dt>
-                  <dd>{formatPct(selected.league_baseline)}</dd>
+                  <dd>{formatPct(selectedRates.league_baseline)}</dd>
                 </div>
                 <div>
                   <dt>q-value</dt>
@@ -545,29 +563,4 @@ export function App() {
       ) : null}
     </div>
   );
-}
-
-function currentSituation(filters: ExplorerFilters): string {
-  if (filters.down === "early" && !filters.distance && !filters.zone && !filters.score) return "early";
-  if (filters.down === "third" && !filters.distance && !filters.zone && !filters.score) return "third";
-  if (filters.zone === "red_zone" && !filters.down && !filters.distance && !filters.score) {
-    return "red_zone";
-  }
-  if (filters.zone === "goal_to_go" && !filters.down && !filters.distance && !filters.score) {
-    return "goal_to_go";
-  }
-  if (filters.score === "neutral" && !filters.down && !filters.distance && !filters.zone) {
-    return "neutral";
-  }
-  return "";
-}
-
-function situationPatch(value: string): Partial<ExplorerFilters> {
-  const clear = { down: "", distance: "", zone: "", score: "" };
-  if (value === "early") return { ...clear, down: "early" };
-  if (value === "third") return { ...clear, down: "third" };
-  if (value === "red_zone") return { ...clear, zone: "red_zone" };
-  if (value === "goal_to_go") return { ...clear, zone: "goal_to_go" };
-  if (value === "neutral") return { ...clear, score: "neutral" };
-  return clear;
 }

@@ -158,6 +158,7 @@ export interface ExplorerFilters {
   max_q: number;
   tell: string;
   query: string;
+  search: string;
   sort: SortKey;
   dir: "asc" | "desc";
 }

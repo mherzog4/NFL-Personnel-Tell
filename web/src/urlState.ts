@@ -42,6 +42,7 @@ export function parseFilters(search: string): ExplorerFilters {
     max_q: asNumber(params.get("max_q"), DEFAULT_FILTERS.max_q),
     tell: params.get("tell") || "",
     query: params.get("query") || "",
+    search: params.get("search") || "",
     sort: asSort(params.get("sort")),
     dir: params.get("dir") === "desc" ? "desc" : "asc",
   };
@@ -65,6 +66,7 @@ export function serializeFilters(filters: ExplorerFilters): string {
     ["max_q", String(filters.max_q)],
     ["tell", filters.tell],
     ["query", filters.query],
+    ["search", filters.search],
     ["sort", filters.sort],
     ["dir", filters.dir],
   ];

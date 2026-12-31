@@ -8,7 +8,7 @@ import {
   situationPatch,
   sortTells,
 } from "./filters";
-import { parseFilters, serializeFilters } from "./urlState";
+import { explorerHistoryUrl, parseFilters, serializeFilters, writeFilters } from "./urlState";
 import type { ExplorerTell } from "./types";
 
 function tell(partial: Partial<ExplorerTell>): ExplorerTell {
@@ -158,5 +158,28 @@ describe("url state", () => {
     expect(parsed.max_q).toBe(0.01);
     expect(parsed.tell).toBe("NE|2025|x");
     expect(parsed.search).toBe("under center");
+  });
+
+  it("keeps query filters on both /nfl-personnel-tells and /nfl-personnel-tells/ without rewriting the path", () => {
+    const filters = { ...DEFAULT_FILTERS, team: "BUF", mode: "opponent" as const, opponent: "NE" };
+    const query = serializeFilters(filters);
+    expect(explorerHistoryUrl("/nfl-personnel-tells", filters)).toBe(`/nfl-personnel-tells${query}`);
+    expect(explorerHistoryUrl("/nfl-personnel-tells/", filters)).toBe(
+      `/nfl-personnel-tells/${query}`,
+    );
+    expect(parseFilters(query).team).toBe("BUF");
+    expect(parseFilters(query).mode).toBe("opponent");
+  });
+
+  it("writes filters onto the current explorer path", () => {
+    window.history.replaceState(null, "", "/nfl-personnel-tells?team=NE");
+    writeFilters({ ...DEFAULT_FILTERS, team: "KC", mode: "self" });
+    expect(window.location.pathname).toBe("/nfl-personnel-tells");
+    expect(parseFilters(window.location.search).team).toBe("KC");
+
+    window.history.replaceState(null, "", "/nfl-personnel-tells/?team=NE");
+    writeFilters({ ...DEFAULT_FILTERS, team: "SF", mode: "self" });
+    expect(window.location.pathname).toBe("/nfl-personnel-tells/");
+    expect(parseFilters(window.location.search).team).toBe("SF");
   });
 });

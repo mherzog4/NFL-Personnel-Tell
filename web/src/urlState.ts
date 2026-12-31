@@ -82,7 +82,18 @@ export function serializeFilters(filters: ExplorerFilters): string {
   return text ? `?${text}` : "";
 }
 
+export function explorerHistoryUrl(
+  pathname: string,
+  filters: ExplorerFilters,
+  hash = "",
+): string {
+  const path = pathname || "/";
+  return `${path}${serializeFilters(filters)}${hash}`;
+}
+
 export function writeFilters(filters: ExplorerFilters): void {
-  const next = `${window.location.pathname}${serializeFilters(filters)}${window.location.hash}`;
-  window.history.replaceState(null, "", next);
+  const next = explorerHistoryUrl(window.location.pathname, filters, window.location.hash);
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (next === current) return;
+  window.history.replaceState(window.history.state, "", next);
 }

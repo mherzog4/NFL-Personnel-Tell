@@ -230,6 +230,8 @@ def export_explorer_snapshot(
     demo: bool = False,
     demo_note: str | None = None,
     source: str = "nflverse",
+    partial: bool = False,
+    data_mode: str = "complete",
 ) -> dict[str, Path]:
     """Write manifest.json and teams/{TEAM}.json for all 32 clubs."""
 
@@ -288,7 +290,11 @@ def export_explorer_snapshot(
         label=(
             f"{season} demo snapshot through week {through}"
             if demo and season and through
-            else (f"{season} through week {through}" if season and through else snap_id)
+            else (
+                f"{season} through week {through} (partial FTN-only)"
+                if partial and season and through
+                else (f"{season} through week {through}" if season and through else snap_id)
+            )
         ),
         data_through_week=through,
         generated_at_et=stamp,
@@ -296,6 +302,8 @@ def export_explorer_snapshot(
         testing_family=result.testing_family,
         tell_count=total_tells,
         source=source,
+        partial=partial,
+        data_mode=data_mode,
     )
     manifest = ExplorerManifest(
         schema_version=SCHEMA_VERSION,
@@ -314,6 +322,8 @@ def export_explorer_snapshot(
         config=result.config,
         demo=demo,
         demo_note=demo_note,
+        partial=partial,
+        data_mode=data_mode,
     )
     manifest_payload = manifest.model_dump()
     assert_payload_boundary(manifest_payload, label="manifest.json")

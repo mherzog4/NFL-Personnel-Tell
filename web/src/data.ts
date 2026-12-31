@@ -10,8 +10,17 @@ export async function loadManifest(): Promise<ExplorerManifest> {
   return (await response.json()) as ExplorerManifest;
 }
 
-export async function loadTeamChunk(team: string): Promise<TeamChunk> {
-  const response = await fetch(`${DATA_ROOT}/teams/${team}.json`);
+export async function loadSnapshotManifest(path: string): Promise<ExplorerManifest> {
+  const response = await fetch(`${DATA_ROOT}/${path.replace(/\/$/, "")}/manifest.json`);
+  if (!response.ok) {
+    throw new Error(`Could not load snapshot manifest (${response.status})`);
+  }
+  return (await response.json()) as ExplorerManifest;
+}
+
+export async function loadTeamChunk(team: string, snapshotPath = ""): Promise<TeamChunk> {
+  const prefix = snapshotPath ? `${snapshotPath.replace(/\/$/, "")}/` : "";
+  const response = await fetch(`${DATA_ROOT}/${prefix}teams/${team}.json`);
   if (!response.ok) {
     throw new Error(`Could not load ${team} tells (${response.status})`);
   }

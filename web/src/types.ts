@@ -91,6 +91,9 @@ export interface SnapshotInfo {
   testing_family: string;
   tell_count: number;
   source: string;
+  partial?: boolean;
+  data_mode?: string;
+  path?: string;
 }
 
 export interface LicenseInfo {
@@ -126,6 +129,8 @@ export interface ExplorerManifest {
   attribution: AttributionBlock;
   demo: boolean;
   demo_note: string | null;
+  partial?: boolean;
+  data_mode?: string;
 }
 
 export interface TeamChunk {

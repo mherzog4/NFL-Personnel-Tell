@@ -29,6 +29,7 @@ out/
 outputs/
 briefs/
 /cards/
+/snapshots/
 
 # Web explorer
 web/node_modules/

@@ -31,6 +31,7 @@ from nfl_personnel_tell.explorer.demo import build_demo_features
 from nfl_personnel_tell.explorer.export import export_explorer_snapshot
 from nfl_personnel_tell.features.builder import build_feature_table
 from nfl_personnel_tell.models import ScanResult
+from nfl_personnel_tell.refresh.pipeline import RefreshRequest, run_refresh
 from nfl_personnel_tell.scanner.export import export_scan
 from nfl_personnel_tell.scanner.scan import NFL_TEAMS, scan_features, scan_season
 
@@ -225,6 +226,49 @@ def build_parser() -> argparse.ArgumentParser:
         "--list",
         action="store_true",
         help="List cardable tells for the selected input and exit",
+    )
+
+    refresh = sub.add_parser(
+        "refresh",
+        help="Weekly in-season nflverse refresh, 32-team scan, briefs, and snapshot promotion",
+    )
+    refresh.add_argument("--season", type=int, help="NFL season year (default: current season)")
+    refresh.add_argument(
+        "--week",
+        type=int,
+        help="Upcoming slate week to brief; inferred from schedules when omitted",
+    )
+    refresh.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="If participation lags, publish an FTN-only snapshot labeled partial",
+    )
+    refresh.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Ingest, scan, validate, and stage outputs without promoting a snapshot",
+    )
+    refresh.add_argument("--offline", action="store_true", help="Use the local nflverse cache only")
+    refresh.add_argument(
+        "--force",
+        action="store_true",
+        help="Recompute even when the input manifest is unchanged",
+    )
+    refresh.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
+    refresh.add_argument("--snapshot-dir", default="snapshots")
+    refresh.add_argument("--root", default=".", help="Repository root for the data-boundary check")
+    refresh.add_argument(
+        "--history-seasons",
+        help="Optional prior seasons to reuse from cache, e.g. 2023-2024",
+    )
+    refresh.add_argument("--min-n", type=int, default=20)
+    refresh.add_argument("--min-games", type=int, default=3)
+    refresh.add_argument("--q-threshold", type=float, default=0.05)
+    refresh.add_argument("--min-lift", type=float, default=0.10)
+    refresh.add_argument(
+        "--skip-pdf",
+        action="store_true",
+        help="Write Markdown/HTML/CSV briefs without PDF rendering",
     )
     return parser
 
@@ -756,6 +800,46 @@ def _cmd_card(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_refresh(args: argparse.Namespace) -> int:
+    history = _parse_seasons(args.history_seasons) if args.history_seasons else []
+    request = RefreshRequest(
+        season=args.season,
+        week=args.week,
+        allow_partial=args.allow_partial,
+        dry_run=args.dry_run,
+        offline=args.offline,
+        force=args.force,
+        cache_dir=args.cache_dir,
+        snapshot_dir=args.snapshot_dir,
+        repo_root=args.root,
+        history_seasons=history,
+        config=ScanConfig(
+            min_n=args.min_n,
+            min_games=args.min_games,
+            q_threshold=args.q_threshold,
+            min_lift=args.min_lift,
+        ),
+        write_pdf=not args.skip_pdf,
+    )
+    result = run_refresh(request)
+    summary = result.summary
+    print(f"Refresh status: {summary.status}")
+    print(f"Season {summary.season} · ingestion {summary.ingestion_time_et}")
+    print(
+        f"Latest completed week: {summary.latest_completed_week} · "
+        f"upcoming week: {summary.upcoming_week}"
+    )
+    print(f"Processed games: {len(summary.latest_processed_games)}")
+    print(f"Briefs: {summary.brief_count} · snapshot: {summary.snapshot_id or 'none'}")
+    print(f"Data mode: {summary.data_mode} · promoted: {summary.promoted}")
+    for warning in summary.warnings:
+        print(f"Warning: {warning}")
+    for error in summary.errors:
+        print(f"Error: {error}", file=sys.stderr)
+    print(f"Summary: {Path(args.snapshot_dir) / 'run_summary.md'}")
+    return result.exit_code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -773,6 +857,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_explorer_export(args)
     if args.command == "card":
         return _cmd_card(args)
+    if args.command == "refresh":
+        return _cmd_refresh(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

@@ -19,6 +19,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
            →  brief/ (`nfl-tell brief`: 1-page MD/HTML/PDF + citations CSV)
            →  explorer/ + web/ (`nfl-tell explorer-export`: static JSON + Vite explorer)
            →  cards/ (`nfl-tell card`: square/portrait PNG + alt text + draft caption)
+           →  refresh/ (`nfl-tell refresh`: weekly in-season nflverse pipeline)
 ```
 
 | Module | Role |
@@ -31,6 +32,7 @@ nflreadpy  →  data/ (allowlisted load + parquet cache + join)
 | `explorer/` | Chunked static snapshot exporter for the public web explorer. |
 | `web/` | Vite + React explorer: 32 teams, shareable filters, citation drill-down. |
 | `cards/` | Static X/Twitter cards for one validated tell. Draft caption only; never publishes. |
+| `refresh/` | Weekly current-season ingest, delayed-source handling, 32-team scan, briefs, and atomic snapshot promotion. |
 
 ## Quickstart
 
@@ -82,9 +84,12 @@ PDF export uses WeasyPrint and needs its native libraries (`pango`, `cairo`,
 `harfbuzz`). CI installs those on Ubuntu. Markdown, HTML, and the citations CSV
 do not need the PDF stack.
 
-Export a static snapshot and open the public explorer. The committed snapshot
-is the live 2025 nflverse scan through week 22, covering all 32 teams and the
-Mack Hollins Patriots tell. A fixture demo remains available for offline use:
+Export a static snapshot and open the public explorer. The default committed
+snapshot is the live 2026 nflverse scan through week 16. It is labeled partial
+because `pbp_participation_2026` is not published yet; FTN charting and
+play-by-play are live, and personnel values were not imputed. The 2025 week-22
+snapshot remains selectable in the explorer. A fixture demo remains available
+for offline use:
 
 ```bash
 uv run nfl-tell explorer-export --demo --out-dir web/public/data
@@ -105,7 +110,10 @@ writes a PNG, optional SVG, `*.alt.txt`, and a draft `*.caption.txt`. It never
 posts. Tells that missed FDR or the other detector filters are refused.
 
 ```bash
-uv run nfl-tell card --from-explorer web/public/data --team NE \
+uv run nfl-tell card --from-explorer web/public/data --team LA \
+  --tell "LA|2026|formation_UNDER CENTER|early_down|play_action|high" \
+  --format square --out-dir cards/la-2026
+uv run nfl-tell card --from-explorer web/public/data/snapshots/2025-w22 --team NE \
   --tell "player_off:00-0033555:Mack Hollins|personnel_11|early_down|pass|high" \
   --format both --svg --out-dir cards/hollins
 uv run nfl-tell card --from-scan out/tells.json --team NE --format square
@@ -116,6 +124,29 @@ uv run nfl-tell card --offline --team NE --tell Hollins --format both
 Default public cards use nflverse only. A local mixed-source note may be passed
 with `--private-note`; that path stays gitignored and the card is refused unless
 the note and the rendered card include the exact credit `per @FantasyPtsData`.
+
+Refresh the current season after nflverse updates `ftn_charting` and
+`participation`. The command compares checksums and week coverage against the
+previous manifest, rebuilds features, reruns the 32-team Bayesian + BH-FDR scan,
+writes upcoming-matchup briefs, and atomically promotes an explorer snapshot
+only after schema, coverage, citation, licensing, and data-boundary checks pass.
+
+```bash
+uv run nfl-tell refresh
+uv run nfl-tell refresh --season 2025 --week 8 --dry-run
+uv run nfl-tell refresh --allow-partial
+uv run nfl-tell refresh --offline --snapshot-dir snapshots
+```
+
+By default the pipeline waits until both participation and FTN charting cover
+the latest completed week. `--allow-partial` publishes an FTN-only snapshot when
+participation lags, labels briefs and the explorer snapshot as partial, and
+never invents personnel or participation values. Unchanged inputs are a no-op.
+Failed validation leaves the previous successful snapshot in place. Snapshots
+and run summaries are written under `snapshots/` and are not committed. The
+GitHub Actions workflow `.github/workflows/weekly-refresh.yml` runs Tuesday
+morning ET with Tuesday afternoon and Wednesday retries, plus manual dispatch.
+It never posts to X or sends external messages.
 
 
 ## Statistical methodology
@@ -184,5 +215,5 @@ network.
 
 Included: ingestion, feature builder, statistical engine, scanner, CLI
 exports, the live-data Hollins benchmark / 32-team audit, the 1-page weekly
-coach-ready brief generator, the public personnel-tell explorer, and
-zero-slop X/Twitter visual cards. In-season automation is a later deliverable.
+coach-ready brief generator, the public personnel-tell explorer, zero-slop
+X/Twitter visual cards, and the weekly in-season nflverse refresh pipeline.

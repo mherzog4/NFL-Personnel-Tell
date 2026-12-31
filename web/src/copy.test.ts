@@ -131,6 +131,8 @@ describe("tell search", () => {
     expect(tellMatchesSearch(row, "New England Patriots", "pass")).toBe(true);
     expect(tellMatchesSearch(row, "New England Patriots", "2026_03_NE_NYJ")).toBe(true);
     expect(tellMatchesSearch(row, "New England Patriots", "1842")).toBe(true);
+    expect(tellMatchesSearch(row, "New England Patriots", "2026_03_NE_NYJ play 1842")).toBe(true);
+    expect(tellMatchesSearch(row, "New England Patriots", "2026_03_NE_NYJ:1842")).toBe(true);
   });
 });
 

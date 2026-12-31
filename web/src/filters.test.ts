@@ -115,6 +115,7 @@ describe("selection and situation filters", () => {
     const rows = [tell({ id: "keep" }), tell({ id: "hide", target: "screen" })];
     const visible = filterTells(rows, { ...DEFAULT_FILTERS, target: "pass" });
     expect(resolveSelectedTell(visible, "hide")?.id).toBe("keep");
+    expect(resolveSelectedTell(rows, "hide")?.id).toBe("hide");
     expect(resolveSelectedTell([], "hide")).toBeNull();
   });
 

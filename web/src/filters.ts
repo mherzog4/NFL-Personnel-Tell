@@ -96,6 +96,9 @@ export function citationHaystack(tell: ExplorerTell): string {
       [
         cite.game_id,
         cite.play_id,
+        `${cite.game_id} ${cite.play_id}`,
+        `${cite.game_id} play ${cite.play_id}`,
+        `${cite.game_id}:${cite.play_id}`,
         cite.week,
         cite.opponent,
         cite.formation,

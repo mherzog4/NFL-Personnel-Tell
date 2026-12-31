@@ -164,14 +164,6 @@ export function App() {
   const citations = selected ? filterCitations(selected, filters.query) : [];
   const situationValue = currentSituation(filters);
 
-  useEffect(() => {
-    if (loading) return;
-    const nextTell = selected?.id ?? "";
-    if (filters.tell === nextTell) return;
-    if (!filters.tell && nextTell) return;
-    setFilters((current) => ({ ...current, tell: nextTell }));
-  }, [loading, selected, filters.tell]);
-
   function update(patch: Partial<ExplorerFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
   }

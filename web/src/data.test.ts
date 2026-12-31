@@ -9,15 +9,15 @@ import {
 
 describe("explorer data URLs", () => {
   it("resolves snapshot files against the Vite base path", () => {
-    expect(import.meta.env.BASE_URL).toBe("/nfl/");
-    expect(explorerBaseUrl()).toBe("/nfl/");
-    expect(manifestUrl()).toBe("/nfl/data/manifest.json");
-    expect(teamChunkUrl("NE")).toBe("/nfl/data/teams/NE.json");
+    expect(import.meta.env.BASE_URL).toBe("/nfl-personnel-tells/");
+    expect(explorerBaseUrl()).toBe("/nfl-personnel-tells/");
+    expect(manifestUrl()).toBe("/nfl-personnel-tells/data/manifest.json");
+    expect(teamChunkUrl("NE")).toBe("/nfl-personnel-tells/data/teams/NE.json");
     expect(snapshotManifestUrl("snapshots/2025-w22")).toBe(
-      "/nfl/data/snapshots/2025-w22/manifest.json",
+      "/nfl-personnel-tells/data/snapshots/2025-w22/manifest.json",
     );
     expect(teamChunkUrl("BUF", "snapshots/2025-w22")).toBe(
-      "/nfl/data/snapshots/2025-w22/teams/BUF.json",
+      "/nfl-personnel-tells/data/snapshots/2025-w22/teams/BUF.json",
     );
   });
 
@@ -25,6 +25,6 @@ describe("explorer data URLs", () => {
     expect(manifestUrl("/")).toBe("/data/manifest.json");
     expect(teamChunkUrl("KC", "", "/")).toBe("/data/teams/KC.json");
     expect(explorerDataUrl("/manifest.json", "./")).toBe("./data/manifest.json");
-    expect(explorerBaseUrl("/nfl")).toBe("/nfl/");
+    expect(explorerBaseUrl("/nfl-personnel-tells")).toBe("/nfl-personnel-tells/");
   });
 });

@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 function explorerBasePath(): string {
-  const raw = process.env.VITE_BASE_PATH ?? "/nfl/";
+  const raw = process.env.VITE_BASE_PATH ?? "/nfl-personnel-tells/";
   if (raw === "./" || raw === ".") return "./";
   const withLeading = raw.startsWith("/") ? raw : `/${raw}`;
   return withLeading.endsWith("/") ? withLeading : `${withLeading}/`;

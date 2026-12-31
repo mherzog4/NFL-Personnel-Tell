@@ -22,6 +22,7 @@ from nfl_personnel_tell.data.loader import Fetcher
 from nfl_personnel_tell.explorer.export import export_explorer_snapshot
 from nfl_personnel_tell.features.builder import build_feature_table
 from nfl_personnel_tell.models import CoverageReport, ScanResult
+from nfl_personnel_tell.refresh.checksum import combined_checksum
 from nfl_personnel_tell.refresh.clock import format_et, now_et, stamp_et
 from nfl_personnel_tell.refresh.coverage import decide_coverage
 from nfl_personnel_tell.refresh.ingest import ingest_seasons
@@ -101,11 +102,37 @@ def _write_briefs_without_pdf(brief, out_dir: Path) -> None:
             writer.writerow(row)
 
 
-def _prior_scan(snapshot_root: Path) -> ScanResult | None:
-    path = snapshot_root / "current" / "scan" / "tells.json"
-    if not path.exists():
+def _options_checksum(config: ScanConfig, write_pdf: bool) -> str:
+    payload = {"scan_config": config.model_dump(), "write_pdf": write_pdf}
+    return combined_checksum({"options": json.dumps(payload, sort_keys=True, default=str)})
+
+
+def _prior_scan(
+    snapshot_root: Path,
+    *,
+    season: int,
+    upcoming_week: int | None,
+) -> ScanResult | None:
+    versions = snapshot_root / "versions"
+    if not versions.exists() or upcoming_week is None:
         return None
-    return ScanResult.model_validate(json.loads(path.read_text()))
+    best_week: int | None = None
+    best_path: Path | None = None
+    for manifest_path in versions.glob("*/refresh_manifest.json"):
+        manifest = load_manifest(manifest_path)
+        if manifest is None or manifest.season != season or manifest.upcoming_week is None:
+            continue
+        if manifest.upcoming_week >= upcoming_week:
+            continue
+        scan_path = manifest_path.parent / "scan" / "tells.json"
+        if not scan_path.exists():
+            continue
+        if best_week is None or manifest.upcoming_week > best_week:
+            best_week = manifest.upcoming_week
+            best_path = scan_path
+    if best_path is None:
+        return None
+    return ScanResult.model_validate(json.loads(best_path.read_text()))
 
 
 def _coverage_report(
@@ -158,13 +185,18 @@ def _build_refresh_manifest(
     generated_at_et: str,
     brief_count: int,
     notes: list[str],
+    config: ScanConfig,
+    write_pdf: bool,
 ) -> RefreshManifest:
     checksum = input_checksum(ingest_coverage)
+    options = _options_checksum(config, write_pdf)
     snapshot_id = snapshot_id_for(
         season=season,
         data_through_week=calendar.data_through_week,
         checksum=checksum,
         data_mode=data_mode,
+        upcoming_week=calendar.upcoming_week,
+        options_checksum=options,
     )
     return RefreshManifest(
         snapshot_id=snapshot_id,
@@ -180,6 +212,8 @@ def _build_refresh_manifest(
         brief_count=brief_count,
         generated_at_et=generated_at_et,
         notes=notes,
+        scan_config=config.model_dump(),
+        write_pdf=write_pdf,
     )
 
 
@@ -307,9 +341,12 @@ def run_refresh(request: RefreshRequest) -> RefreshResult:
         generated_at_et=ingestion_time,
         brief_count=0,
         notes=calendar.notes + decision.warnings,
+        config=request.config,
+        write_pdf=request.write_pdf,
     )
     previous = load_manifest(snapshot_root / "current" / "refresh_manifest.json")
-    current_exists = (snapshot_root / "current").exists()
+    current_path = snapshot_root / "current"
+    current_exists = current_path.exists() or current_path.is_symlink()
     if not request.force and current_exists and manifests_match(previous, draft_manifest):
         return finish(
             "noop",
@@ -373,7 +410,11 @@ def run_refresh(request: RefreshRequest) -> RefreshResult:
             json.dumps(_json_safe(scan.model_dump()), indent=2, default=str, allow_nan=False)
         )
 
-        prior = _prior_scan(snapshot_root)
+        prior = _prior_scan(
+            snapshot_root,
+            season=season,
+            upcoming_week=calendar.upcoming_week,
+        )
         briefs_dir = staging / "briefs"
         brief_count = 0
         seen_teams: set[str] = set()
@@ -426,6 +467,8 @@ def run_refresh(request: RefreshRequest) -> RefreshResult:
             generated_at_et=ingestion_time,
             brief_count=brief_count,
             notes=calendar.notes + decision.warnings,
+            config=request.config,
+            write_pdf=request.write_pdf,
         )
         write_manifest(staging / "refresh_manifest.json", manifest)
         if request.stage_hook is not None:

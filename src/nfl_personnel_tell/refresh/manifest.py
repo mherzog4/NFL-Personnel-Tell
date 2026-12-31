@@ -40,6 +40,8 @@ class RefreshManifest(BaseModel):
     source: str = "nflverse"
     license: str = "CC-BY-SA-4.0"
     notes: list[str] = Field(default_factory=list)
+    scan_config: dict[str, Any] = Field(default_factory=dict)
+    write_pdf: bool = True
 
     def fingerprint(self) -> dict[str, Any]:
         return {
@@ -49,6 +51,8 @@ class RefreshManifest(BaseModel):
             "completed_game_ids": self.completed_game_ids,
             "input_checksum": self.input_checksum,
             "data_mode": self.data_mode,
+            "scan_config": self.scan_config,
+            "write_pdf": self.write_pdf,
             "datasets": {
                 name: {
                     "checksum": item.checksum,
@@ -83,10 +87,14 @@ def snapshot_id_for(
     data_through_week: int | None,
     checksum: str,
     data_mode: str,
+    upcoming_week: int | None = None,
+    options_checksum: str = "",
 ) -> str:
     through = f"w{data_through_week}" if data_through_week is not None else "w0"
+    slate = f"s{upcoming_week}" if upcoming_week is not None else "s0"
     mode = "partial" if data_mode == "partial_ftn_only" else "complete"
-    return f"{season}-{through}-{mode}-{checksum[:12]}"
+    suffix = f"-{options_checksum[:8]}" if options_checksum else ""
+    return f"{season}-{through}-{slate}-{mode}-{checksum[:12]}{suffix}"
 
 
 def load_manifest(path: Path) -> RefreshManifest | None:

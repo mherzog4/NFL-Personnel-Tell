@@ -211,6 +211,57 @@ def test_postponed_game_keeps_week_open_and_briefs_remaining_slate(tmp_path: Pat
     assert manifest["data_through_week"] == 3
 
 
+def test_historical_week_scans_only_prior_completed_games(tmp_path: Path) -> None:
+    store = FixtureStore(completed_weeks=(1, 2, 3, 4), upcoming_week=None)
+    result = run_refresh(_request(tmp_path, store, week=3))
+    assert result.status == "promoted"
+    assert result.summary.upcoming_week == 3
+    manifest = json.loads(
+        (tmp_path / "snapshots" / "current" / "refresh_manifest.json").read_text()
+    )
+    assert manifest["data_through_week"] == 2
+    features = pl.read_parquet(tmp_path / "snapshots" / "current" / "features.parquet")
+    assert int(features["week"].max()) == 2
+    assert any("Historical week 3" in note for note in result.summary.notes)
+
+
+def test_changed_pdf_setting_republishes_same_inputs(tmp_path: Path) -> None:
+    store = FixtureStore()
+    first = run_refresh(_request(tmp_path, store, write_pdf=False))
+    second = run_refresh(_request(tmp_path, store, write_pdf=True))
+    assert first.status == "promoted"
+    assert second.status == "promoted"
+    assert second.snapshot_id != first.snapshot_id
+    current = tmp_path / "snapshots" / "current"
+    assert current.is_symlink()
+    assert list(current.joinpath("briefs").rglob("*.pdf"))
+
+
+def test_same_slate_republication_keeps_previous_week_baseline(tmp_path: Path) -> None:
+    first_store = FixtureStore(completed_weeks=(1, 2), upcoming_week=3)
+    first = run_refresh(_request(tmp_path, first_store))
+    assert first.status == "promoted"
+    second_store = FixtureStore(completed_weeks=(1, 2, 3), upcoming_week=4)
+    second = run_refresh(_request(tmp_path, second_store))
+    assert second.status == "promoted"
+    second_store.pbp_salt = "corrected"
+    republished = run_refresh(_request(tmp_path, second_store))
+    assert republished.status == "promoted"
+    versions = list((tmp_path / "snapshots" / "versions").iterdir())
+    week3 = [
+        path
+        for path in versions
+        if json.loads((path / "refresh_manifest.json").read_text())["upcoming_week"] == 3
+    ]
+    week4 = [
+        path
+        for path in versions
+        if json.loads((path / "refresh_manifest.json").read_text())["upcoming_week"] == 4
+    ]
+    assert week3
+    assert len(week4) == 2
+
+
 def test_cli_refresh_dry_run(tmp_path: Path, monkeypatch) -> None:
     store = FixtureStore()
     monkeypatch.setattr(

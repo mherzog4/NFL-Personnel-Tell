@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -18,20 +19,19 @@ def prepare_staging(staging_root: Path, run_id: str) -> Path:
     return staging
 
 
-def _replace_dir(source: Path, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".tmp")
-    backup = dest.with_name(dest.name + ".bak")
-    if tmp.exists():
-        shutil.rmtree(tmp)
-    if backup.exists():
-        shutil.rmtree(backup)
-    shutil.copytree(source, tmp)
-    if dest.exists():
-        dest.replace(backup)
-    tmp.replace(dest)
-    if backup.exists():
-        shutil.rmtree(backup)
+def _point_current(snapshot_root: Path, version_dir: Path) -> Path:
+    current = snapshot_root / "current"
+    tmp = snapshot_root / "current.tmp"
+    if tmp.exists() or tmp.is_symlink():
+        tmp.unlink()
+    tmp.symlink_to(version_dir.resolve())
+    if current.exists() and not current.is_symlink():
+        legacy = snapshot_root / "current.legacy"
+        if legacy.exists():
+            shutil.rmtree(legacy)
+        current.replace(legacy)
+    os.replace(tmp, current)
+    return current
 
 
 def promote_snapshot(
@@ -40,12 +40,11 @@ def promote_snapshot(
     snapshot_root: Path,
     snapshot_id: str,
 ) -> dict[str, Path]:
-    """Copy a validated staging tree into versions/ and current/ atomically."""
+    """Publish an immutable version tree and atomically retarget current."""
 
     if not staging.exists():
         raise PromotionError(f"Staging directory missing: {staging}")
     versions = snapshot_root / "versions"
-    current = snapshot_root / "current"
     version_dir = versions / snapshot_id
     versions.mkdir(parents=True, exist_ok=True)
 
@@ -56,10 +55,15 @@ def promote_snapshot(
     if version_dir.exists():
         shutil.rmtree(version_dir)
     version_tmp.replace(version_dir)
-    _replace_dir(version_dir, current)
+    current = _point_current(snapshot_root, version_dir)
     return {"current": current, "version": version_dir}
 
 
 def preserve_current(snapshot_root: Path) -> Path | None:
     current = snapshot_root / "current"
-    return current if current.exists() else None
+    if current.exists() or current.is_symlink():
+        return current
+    legacy = snapshot_root / "current.legacy"
+    if legacy.exists():
+        return legacy
+    return None

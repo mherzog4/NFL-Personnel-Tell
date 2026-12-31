@@ -47,10 +47,12 @@ jobs:
           python-version: "3.12"
       - name: Install WeasyPrint system libraries
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0 libgdk-pixbuf-2.0-0 libffi-dev shared-mime-info fonts-liberation
-      - name: Restore nflverse cache
+      - name: Restore nflverse cache and previous snapshot
         uses: actions/cache@v4
         with:
-          path: .cache/nfl_personnel_tell
+          path: |
+            .cache/nfl_personnel_tell
+            snapshots
           key: nflverse-${{ github.run_id }}
           restore-keys: |
             nflverse-

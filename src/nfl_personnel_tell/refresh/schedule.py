@@ -148,6 +148,16 @@ def build_calendar(
     latest_completed_week = max((game.week for game in completed), default=None)
     inferred_upcoming = min((game.week for game in remaining), default=None)
     slate_week = upcoming_week if upcoming_week is not None else inferred_upcoming
+    if upcoming_week is not None:
+        slate_games = [game for game in games if game.week == upcoming_week]
+        if slate_games and all(game.completed for game in slate_games):
+            # Historical slate: scan only games completed before the previewed week.
+            completed = [game for game in completed if game.week < upcoming_week]
+            latest_completed_week = max((game.week for game in completed), default=None)
+            notes.append(
+                f"Historical week {upcoming_week}: data through week "
+                f"{latest_completed_week if latest_completed_week is not None else 0}."
+            )
     upcoming_games = [
         game
         for game in games

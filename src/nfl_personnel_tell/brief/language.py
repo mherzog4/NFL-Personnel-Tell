@@ -128,13 +128,13 @@ def self_scout_suggestion(tell: Tell) -> str:
         )
     if tell.target == "blitz" and tell.direction == "high":
         return (
-            "Self-scout the protection: keep a hot answer, slide the line, and "
-            "show empty or max-protect from this look so the pressure is not free."
+            "Disguise the pressure: show the same front, then drop or mug from a "
+            "different picture so the offense cannot key the extra rusher."
         )
     if tell.target == "blitz" and tell.direction == "low":
         return (
-            "They are sitting in coverage on this cue. Use play-action and shots "
-            "rather than assuming a four-man rush."
+            "They are seeing coverage on this cue. Mix in a simulated pressure or "
+            "a late mug so the offense cannot sit on the four-man rush."
         )
     return (
         f"Change the call without changing the picture: show {package} and mix in "

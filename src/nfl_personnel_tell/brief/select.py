@@ -7,7 +7,12 @@ import math
 import polars as pl
 
 from nfl_personnel_tell.brief.citations import citation_keys, select_display_citations
-from nfl_personnel_tell.brief.deltas import classify_delta, index_surfaced, tell_key
+from nfl_personnel_tell.brief.deltas import (
+    classify_delta,
+    index_surfaced,
+    prior_covered_teams,
+    tell_key,
+)
 from nfl_personnel_tell.brief.injury import injury_flag_for_tell, parse_player_cue
 from nfl_personnel_tell.brief.language import (
     cue_plain,
@@ -131,6 +136,7 @@ def _to_brief_tell(
     our_team: str,
     prior_index: dict[tuple[str, str, str, str, str], Tell],
     has_prior: bool,
+    prior_teams: set[str] | None,
     rosters: pl.DataFrame | None,
     season: int,
     week: int,
@@ -142,7 +148,8 @@ def _to_brief_tell(
         if section == "self_scout"
         else opponent_prep_note(tell, our_team=our_team)
     )
-    delta = classify_delta(tell, prior_index.get(tell_key(tell))) if has_prior else None
+    covered = prior_teams is None or tell.team.upper() in prior_teams
+    delta = classify_delta(tell, prior_index.get(tell_key(tell))) if has_prior and covered else None
     return BriefTell(
         section=section,
         tell=tell,
@@ -176,6 +183,7 @@ def select_brief_tells(
     opponent = opponent.upper()
     prior_index = index_surfaced(prior)
     has_prior = prior is not None
+    prior_teams = prior_covered_teams(prior)
 
     surfaced = [tell for tell in result.tells if tell.surfaced and tell.team in {team, opponent}]
     ranked = sorted(
@@ -188,6 +196,14 @@ def select_brief_tells(
         ),
     )
     unique = deduplicate(ranked)
+    unique.sort(
+        key=lambda tell: (
+            -rank_score(tell, matchup_relevant=True),
+            0 if tell.cue.startswith("player_off:") else 1,
+            tell.q_value,
+            -tell.n,
+        )
+    )
 
     audit: list[BriefTell] = []
     self_pool: list[BriefTell] = []
@@ -202,6 +218,7 @@ def select_brief_tells(
             our_team=team,
             prior_index=prior_index,
             has_prior=has_prior,
+            prior_teams=prior_teams,
             rosters=rosters,
             season=season,
             week=week,

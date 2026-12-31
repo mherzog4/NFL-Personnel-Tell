@@ -414,9 +414,7 @@ def scan_features(
         if checked.n > 0:
             eligible = cue_df.filter(pl.col(target_col).is_not_null())
             checked.citations = _citations(eligible)
-            checked.counterexamples = _citations(
-                cue_df.filter(pl.col(target_col) == fail_value), limit=12
-            )
+            checked.counterexamples = _citations(cue_df.filter(pl.col(target_col) == fail_value))
         else:
             checked.citations = []
             checked.counterexamples = []

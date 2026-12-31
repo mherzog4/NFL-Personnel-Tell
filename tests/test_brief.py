@@ -15,7 +15,7 @@ from pypdf import PdfReader
 from nfl_personnel_tell.brief.citations import select_display_citations
 from nfl_personnel_tell.brief.export import export_brief
 from nfl_personnel_tell.brief.generate import generate_brief
-from nfl_personnel_tell.brief.language import cue_plain
+from nfl_personnel_tell.brief.language import cue_plain, self_scout_suggestion
 from nfl_personnel_tell.brief.matchup import resolve_opponent
 from nfl_personnel_tell.brief.models import EMPTY_STATE
 from nfl_personnel_tell.brief.render_html import render_html
@@ -459,6 +459,109 @@ def test_cli_brief_prior_scan_marks_new(tmp_path: Path) -> None:
     assert code == 0
     html = (out_dir / "2023_w09_NE_vs_BUF_brief.html").read_text()
     assert "NEW" in html or EMPTY_STATE in html
+
+
+def test_csv_labels_counterexamples_once(tmp_path: Path) -> None:
+    supports = [_cite("2023_01_NE_BUF", i) for i in range(1, 6)]
+    counters = [_cite("2023_02_NE_BUF", 100 + i) for i in range(15)]
+    tell = make_tell(citations=[*supports, *counters], counterexamples=counters, n=20, k=5)
+    brief = generate_brief(
+        _scan_result([tell]),
+        team="NE",
+        opponent="BUF",
+        season=2023,
+        week=9,
+        data_through_week=8,
+        generated_at=FROZEN,
+    )
+    written = export_brief(brief, tmp_path)
+    with written["citations"].open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    keys = [(row["game_id"], row["play_id"], row["kind"]) for row in rows]
+    play_keys = [(game_id, play_id) for game_id, play_id, _kind in keys]
+    assert len(play_keys) == len(set(play_keys))
+    counter_ids = {str(cite.play_id) for cite in counters}
+    for row in rows:
+        if row["play_id"] in counter_ids:
+            assert row["kind"] == "counterexample"
+        else:
+            assert row["kind"] == "support"
+    shown = brief.self_scout[0].display_citations
+    shown_support = {cite.play_id for cite in shown if cite.kind == "support"}
+    assert shown_support.isdisjoint({cite.play_id for cite in counters})
+
+
+def test_self_scout_blitz_advice_is_defensive() -> None:
+    tell = make_tell(target="blitz", cue="opp_motion_yes", direction="high")
+    note = self_scout_suggestion(tell)
+    assert "Disguise the pressure" in note
+    assert "hot answer" not in note
+
+
+def test_prior_scan_does_not_mark_unscanned_opponent_new() -> None:
+    current = _scan_result([make_tell(team="BUF", cue="personnel_11")])
+    prior = ScanResult(tells=[], family_size=10, testing_family="teams:NE")
+    brief = generate_brief(
+        current,
+        team="NE",
+        opponent="BUF",
+        season=2023,
+        week=9,
+        data_through_week=8,
+        prior=prior,
+        generated_at=FROZEN,
+    )
+    assert brief.opponent_tells
+    assert brief.opponent_tells[0].delta is None
+
+
+def test_cli_brief_reports_observed_data_through_week(tmp_path: Path) -> None:
+    features = build_hollins_features().filter(pl.col("week") <= 6)
+    features_path = tmp_path / "features.parquet"
+    features.write_parquet(features_path)
+    out_dir = tmp_path / "briefs"
+    code = main(
+        [
+            "brief",
+            "--team",
+            "NE",
+            "--opponent",
+            "BUF",
+            "--season",
+            "2023",
+            "--week",
+            "9",
+            "--from-features",
+            str(features_path),
+            "--out-dir",
+            str(out_dir),
+        ]
+    )
+    assert code == 0
+    html = (out_dir / "2023_w09_NE_vs_BUF_brief.html").read_text(encoding="utf-8")
+    assert "Data through Week 6" in html
+    assert "available features end at week 6" in html
+    markdown = (out_dir / "2023_w09_NE_vs_BUF_brief.md").read_text(encoding="utf-8")
+    assert "Week 6" in markdown
+
+
+def test_exports_are_utf8(tmp_path: Path) -> None:
+    brief = generate_brief(
+        _scan_result([make_tell()]),
+        team="NE",
+        opponent="BUF",
+        season=2023,
+        week=9,
+        data_through_week=8,
+        generated_at=FROZEN,
+    )
+    written = export_brief(brief, tmp_path)
+    markdown = written["md"].read_bytes().decode("utf-8")
+    html = written["html"].read_bytes().decode("utf-8")
+    csv_text = written["citations"].read_bytes().decode("utf-8")
+    assert "→" in markdown
+    assert 'charset="utf-8"' in html
+    assert "game_id" in csv_text
 
 
 def test_html_print_css_avoids_splits() -> None:

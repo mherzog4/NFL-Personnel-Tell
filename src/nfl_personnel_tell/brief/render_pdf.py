@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from weasyprint import HTML
-
 from nfl_personnel_tell.brief.models import BriefDocument
 from nfl_personnel_tell.brief.render_html import render_html
 
@@ -17,9 +15,21 @@ class PdfLayoutError(RuntimeError):
     """Raised when the brief cannot be fit onto one US Letter page."""
 
 
+def _weasy_html():
+    try:
+        from weasyprint import HTML
+    except Exception as exc:  # missing package or native pango/cairo libs
+        raise PdfLayoutError(
+            "PDF export requires WeasyPrint and its native libraries "
+            "(pango, cairo, harfbuzz). Install the package extras and system libs, "
+            "then retry `nfl-tell brief`."
+        ) from exc
+    return HTML
+
+
 def render_pdf_document(brief: BriefDocument, *, compact: bool = False):
     html = render_html(brief, compact=compact)
-    return HTML(string=html).render()
+    return _weasy_html()(string=html).render()
 
 
 def page_count(document) -> int:

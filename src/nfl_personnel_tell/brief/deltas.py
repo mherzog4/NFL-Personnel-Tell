@@ -20,6 +20,23 @@ def index_surfaced(result: ScanResult | None) -> dict[tuple[str, str, str, str, 
     return {tell_key(tell): tell for tell in result.tells if tell.surfaced}
 
 
+def prior_covered_teams(prior: ScanResult | None) -> set[str] | None:
+    """Teams the prior scan actually evaluated. None means unknown/all."""
+
+    if prior is None:
+        return None
+    family = (prior.testing_family or "").strip()
+    if family == "league":
+        return None
+    if family.startswith("teams:"):
+        teams = {
+            part.strip().upper() for part in family.split(":", 1)[1].split(",") if part.strip()
+        }
+        return teams or None
+    observed = {tell.team.upper() for tell in [*prior.tells, *prior.rejected] if tell.team}
+    return observed or None
+
+
 def classify_delta(current: Tell, prior: Tell | None) -> DeltaStatus:
     if prior is None:
         return "NEW"

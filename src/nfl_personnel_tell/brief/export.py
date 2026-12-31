@@ -14,6 +14,7 @@ from nfl_personnel_tell.brief.render_pdf import (
     render_pdf_document,
 )
 from nfl_personnel_tell.brief.select import select_display_citations
+from nfl_personnel_tell.models import PlayCitation
 
 CITATION_FIELDS = [
     "section",
@@ -52,10 +53,22 @@ def _citation_rows(brief: BriefDocument) -> list[dict[str, object]]:
     pool: list[BriefTell] = brief.audit_tells or (brief.self_scout + brief.opponent_tells)
     for item in pool:
         tell = item.tell
-        plays = [
-            *(("support", cite) for cite in tell.citations),
-            *(("counterexample", cite) for cite in tell.counterexamples),
-        ]
+        counter_keys = {(cite.game_id, cite.play_id) for cite in tell.counterexamples}
+        plays: list[tuple[str, PlayCitation]] = []
+        seen: set[tuple[str, int]] = set()
+        for cite in tell.citations:
+            key = (cite.game_id, cite.play_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            kind = "counterexample" if key in counter_keys else "support"
+            plays.append((kind, cite))
+        for cite in tell.counterexamples:
+            key = (cite.game_id, cite.play_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            plays.append(("counterexample", cite))
         if not plays:
             plays = [("support", cite) for cite in item.display_citations]
         for kind, cite in plays:
@@ -130,11 +143,11 @@ def export_brief(brief: BriefDocument, out_dir: Path | str) -> dict[str, Path]:
     written: dict[str, Path] = {}
 
     md_path = out / f"{stem}.md"
-    md_path.write_text(render_markdown(brief))
+    md_path.write_text(render_markdown(brief), encoding="utf-8")
     written["md"] = md_path
 
     html_path = out / f"{stem}.html"
-    html_path.write_text(render_html(brief))
+    html_path.write_text(render_html(brief), encoding="utf-8")
     written["html"] = html_path
 
     pdf_path = out / f"{stem}.pdf"
@@ -142,7 +155,7 @@ def export_brief(brief: BriefDocument, out_dir: Path | str) -> dict[str, Path]:
     written["pdf"] = pdf_path
 
     csv_path = out / f"{stem}_citations.csv"
-    with csv_path.open("w", newline="") as handle:
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=CITATION_FIELDS)
         writer.writeheader()
         for row in _citation_rows(brief):

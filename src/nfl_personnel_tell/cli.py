@@ -12,8 +12,6 @@ import polars as pl
 from nfl_personnel_tell.benchmark.audit import run_league_audit
 from nfl_personnel_tell.benchmark.hollins import resolve_hollins_gsis_id, run_hollins_benchmark
 from nfl_personnel_tell.benchmark.report import render_benchmark_report
-from nfl_personnel_tell.brief.export import export_brief
-from nfl_personnel_tell.brief.generate import generate_brief
 from nfl_personnel_tell.brief.matchup import MatchupError, resolve_opponent
 from nfl_personnel_tell.config import DEFAULT_CACHE_DIR, ScanConfig
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
@@ -439,13 +437,27 @@ def _cmd_brief(args: argparse.Namespace) -> int:
     if args.from_features:
         features = pl.read_parquet(args.from_features)
 
-    result, _scoped = _scan_brief_window(
+    result, scoped = _scan_brief_window(
         args,
         teams=[team, opponent],
         window=window,
         config=config,
         features=features,
     )
+    observed_through = data_through
+    if not scoped.is_empty() and "week" in scoped.columns:
+        observed_through = int(scoped["week"].max())
+    elif scoped.is_empty():
+        observed_through = None
+    if (
+        data_through is not None
+        and observed_through is not None
+        and observed_through < data_through
+    ):
+        result.coverage.notes.append(
+            f"Requested data through week {data_through}, but available features end at week {observed_through}."
+        )
+        data_through = observed_through
 
     prior = None
     if args.prior_scan:
@@ -460,6 +472,9 @@ def _cmd_brief(args: argparse.Namespace) -> int:
             config=config,
             features=features,
         )
+
+    from nfl_personnel_tell.brief.export import export_brief
+    from nfl_personnel_tell.brief.generate import generate_brief
 
     brief = generate_brief(
         result,

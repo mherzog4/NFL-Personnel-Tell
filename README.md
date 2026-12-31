@@ -73,6 +73,11 @@ uv run nfl-tell brief --team NE --opponent BUF --season 2023 --week 9 \
   --from-features out/features.parquet --prior-week 8 --out-dir briefs/ne-buf
 ```
 
+PDF export uses WeasyPrint and needs its native libraries (`pango`, `cairo`,
+`harfbuzz`). CI installs those on Ubuntu. Markdown, HTML, and the citations CSV
+do not need the PDF stack.
+
+
 ## Statistical methodology
 
 1. **Eligible snaps.** Offensive plays with a down, excluding kneels, spikes,

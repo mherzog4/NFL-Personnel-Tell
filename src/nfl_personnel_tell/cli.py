@@ -28,7 +28,7 @@ from nfl_personnel_tell.data.boundary import scan_repo_boundary
 from nfl_personnel_tell.data.cache import CacheMissError
 from nfl_personnel_tell.data.loader import NflverseLoader, load_season_bundle
 from nfl_personnel_tell.explorer.demo import build_demo_features
-from nfl_personnel_tell.explorer.export import export_explorer_snapshot
+from nfl_personnel_tell.explorer.export import attach_snapshot_catalog, export_explorer_snapshot
 from nfl_personnel_tell.features.builder import build_feature_table
 from nfl_personnel_tell.models import ScanResult
 from nfl_personnel_tell.refresh.pipeline import RefreshRequest, run_refresh
@@ -183,6 +183,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--demo",
         action="store_true",
         help="Scan the built-in 32-team fixture, including the Mack Hollins Patriots tell",
+    )
+    explorer.add_argument(
+        "--partial",
+        action="store_true",
+        help="Label the snapshot partial when participation is pending",
+    )
+    explorer.add_argument(
+        "--data-mode",
+        default="",
+        help="Snapshot data mode, e.g. partial_ftn_only or complete",
+    )
+    explorer.add_argument(
+        "--archive-snapshot",
+        action="append",
+        default=[],
+        help="Archived snapshot as id=relative/path, kept selectable on the root manifest",
     )
 
     card = sub.add_parser(
@@ -696,6 +712,8 @@ def _cmd_explorer_export(args: argparse.Namespace) -> int:
             config=config,
         )
 
+    partial = bool(args.partial) or bool(result.coverage.missing_participation_seasons)
+    data_mode = args.data_mode or ("partial_ftn_only" if partial else "complete")
     written = export_explorer_snapshot(
         result,
         args.out_dir,
@@ -705,7 +723,16 @@ def _cmd_explorer_export(args: argparse.Namespace) -> int:
         demo=demo,
         demo_note=demo_note,
         source=source,
+        partial=partial,
+        data_mode=data_mode,
     )
+    archived: list[tuple[str, str]] = []
+    for item in args.archive_snapshot:
+        snapshot_id, _, rel_path = item.partition("=")
+        if snapshot_id and rel_path:
+            archived.append((snapshot_id, rel_path))
+    if archived:
+        attach_snapshot_catalog(args.out_dir, archived)
     print(
         f"Exported {sum(1 for tell in result.tells if tell.surfaced)} tells "
         f"from {result.family_size} hypotheses to {args.out_dir}"

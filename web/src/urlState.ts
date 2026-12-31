@@ -2,16 +2,20 @@ import { DEFAULT_FILTERS } from "./filters";
 import type { ExplorerFilters, Mode, SortKey } from "./types";
 
 const SORT_KEYS: SortKey[] = [
+  "surprise_score",
   "q_value",
   "n",
   "lift_vs_team",
+  "abs_league_cue_lift",
   "shrunk_rate",
   "raw_rate",
   "cue_plain",
 ];
 
 function asMode(value: string | null): Mode {
-  return value === "opponent" ? "opponent" : "self";
+  if (value === "opponent") return "opponent";
+  if (value === "self") return "self";
+  return "league";
 }
 
 function asSort(value: string | null): SortKey {
@@ -44,7 +48,7 @@ export function parseFilters(search: string): ExplorerFilters {
     query: params.get("query") || "",
     search: params.get("search") || "",
     sort: asSort(params.get("sort")),
-    dir: params.get("dir") === "desc" ? "desc" : "asc",
+    dir: params.get("dir") === "asc" ? "asc" : DEFAULT_FILTERS.dir,
   };
 }
 
@@ -72,9 +76,11 @@ export function serializeFilters(filters: ExplorerFilters): string {
   ];
   for (const [key, value] of entries) {
     if (!value) continue;
-    if (key === "team" && value === DEFAULT_FILTERS.team && filters.mode === "self") {
-      params.set(key, value);
-      continue;
+    if (key === "mode" && value === DEFAULT_FILTERS.mode) continue;
+    if (key === "sort" && value === DEFAULT_FILTERS.sort) continue;
+    if (key === "dir" && value === DEFAULT_FILTERS.dir) continue;
+    if (key === "team" && (filters.mode === "league" || value === DEFAULT_FILTERS.team)) {
+      if (filters.mode !== "self" && filters.mode !== "opponent") continue;
     }
     params.set(key, value);
   }

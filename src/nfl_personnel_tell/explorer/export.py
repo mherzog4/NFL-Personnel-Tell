@@ -14,6 +14,7 @@ from nfl_personnel_tell.brief.language import cue_plain, predicted_call, situati
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
 from nfl_personnel_tell.data.sources import FORBIDDEN_FIELD_MARKERS, FORBIDDEN_PATH_MARKERS
 from nfl_personnel_tell.explorer.citations import enrich_tell_citations, play_index
+from nfl_personnel_tell.explorer.league import annotate_tells, select_top_league_tells
 from nfl_personnel_tell.explorer.schema import (
     SCHEMA_VERSION,
     AttributionBlock,
@@ -181,6 +182,9 @@ def explorer_tell(
         team_baseline=tell.team_baseline,
         league_baseline=tell.league_baseline,
         lift_vs_team=tell.lift_vs_team,
+        league_cue_rate=tell.league_baseline,
+        league_cue_lift=tell.shrunk_rate - tell.league_baseline,
+        abs_league_cue_lift=abs(tell.shrunk_rate - tell.league_baseline),
         p_value=tell.p_value,
         q_value=tell.q_value,
         complement_n=tell.complement_n,
@@ -255,9 +259,11 @@ def export_explorer_snapshot(
     summaries: list[TeamSummary] = []
     written: dict[str, Path] = {}
     total_tells = 0
+    league_pool: list[ExplorerTell] = []
     for team in NFL_TEAMS:
         tells = [explorer_tell(tell, plays, max_citations=max_citations) for tell in by_team[team]]
-        tells.sort(key=lambda item: (item.q_value, -abs(item.lift_vs_team), -item.n))
+        tells = annotate_tells(tells, features)
+        league_pool.extend(tells)
         chunk = TeamChunk(
             schema_version=SCHEMA_VERSION,
             snapshot_id=snap_id,
@@ -291,7 +297,7 @@ def export_explorer_snapshot(
             f"{season} demo snapshot through week {through}"
             if demo and season and through
             else (
-                f"{season} through week {through} (partial FTN-only)"
+                f"{season} through week {through} (partial, participation pending)"
                 if partial and season and through
                 else (f"{season} through week {through}" if season and through else snap_id)
             )
@@ -324,6 +330,7 @@ def export_explorer_snapshot(
         demo_note=demo_note,
         partial=partial,
         data_mode=data_mode,
+        top_league_tells=select_top_league_tells(league_pool),
     )
     manifest_payload = manifest.model_dump()
     assert_payload_boundary(manifest_payload, label="manifest.json")
@@ -335,3 +342,48 @@ def export_explorer_snapshot(
     if violations:
         raise ValueError("Data-boundary violations in explorer export: " + "; ".join(violations))
     return written
+
+
+def attach_snapshot_catalog(
+    root_dir: Path | str,
+    archived: list[tuple[str, str]],
+) -> Path:
+    """Keep archived snapshots selectable from the root explorer manifest."""
+
+    root = Path(root_dir)
+    manifest_path = root / "manifest.json"
+    payload = json.loads(manifest_path.read_text())
+    snapshots = list(payload.get("snapshots") or [])
+    seasons = list(payload.get("seasons") or [])
+    known_ids = {item.get("id") for item in snapshots}
+    for snapshot_id, rel_path in archived:
+        archived_manifest = json.loads((root / rel_path / "manifest.json").read_text())
+        info = {
+            "id": archived_manifest.get("snapshot_id", snapshot_id),
+            "season": (archived_manifest.get("seasons") or [None])[0],
+            "label": (archived_manifest.get("snapshots") or [{}])[0].get(
+                "label", archived_manifest.get("snapshot_id", snapshot_id)
+            ),
+            "data_through_week": archived_manifest.get("data_through_week"),
+            "generated_at_et": archived_manifest.get("generated_at_et"),
+            "family_size": archived_manifest.get("family_size", 0),
+            "testing_family": archived_manifest.get("testing_family", ""),
+            "tell_count": sum(
+                team.get("tell_count", 0) for team in archived_manifest.get("teams", [])
+            ),
+            "source": "nflverse",
+            "path": rel_path,
+            "partial": bool(archived_manifest.get("partial")),
+            "data_mode": archived_manifest.get("data_mode", "complete"),
+        }
+        if info["id"] not in known_ids:
+            snapshots.append(info)
+            known_ids.add(info["id"])
+        season = info["season"]
+        if season is not None and season not in seasons:
+            seasons.append(season)
+    payload["snapshots"] = snapshots
+    payload["seasons"] = seasons
+    assert_payload_boundary(payload, label="manifest.json")
+    _dump(manifest_path, payload, compact=False)
+    return manifest_path

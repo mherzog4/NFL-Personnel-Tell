@@ -65,6 +65,12 @@ class ExplorerTell(BaseModel):
     team_baseline: float
     league_baseline: float
     lift_vs_team: float
+    league_cue_rate: float = 0.0
+    league_cue_lift: float = 0.0
+    abs_league_cue_lift: float = 0.0
+    structural_prior: bool = False
+    default_visible: bool = True
+    surprise_score: float = 0.0
     p_value: float
     q_value: float
     complement_n: int
@@ -130,6 +136,7 @@ class ExplorerManifest(BaseModel):
     demo_note: str | None = None
     partial: bool = False
     data_mode: str = "complete"
+    top_league_tells: list[ExplorerTell] = Field(default_factory=list)
 
 
 class TeamChunk(BaseModel):

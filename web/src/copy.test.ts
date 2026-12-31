@@ -34,6 +34,12 @@ function tell(partial: Partial<ExplorerTell> = {}): ExplorerTell {
     team_baseline: 0.362,
     league_baseline: 0.544,
     lift_vs_team: 0.396,
+    league_cue_rate: 0.772,
+    league_cue_lift: -0.014,
+    abs_league_cue_lift: 0.014,
+    structural_prior: true,
+    default_visible: false,
+    surprise_score: 0.01,
     p_value: 1e-30,
     q_value: 1e-28,
     complement_n: 317,
@@ -62,6 +68,7 @@ function lowRunTell(): ExplorerTell {
     team_baseline: 0.7039876060763701,
     league_baseline: 0.5443502177400871,
     lift_vs_team: -0.40473260358001156,
+    league_cue_rate: 0.316,
     citations: [
       {
         game_id: "2026_03_NE_NYJ",
@@ -97,19 +104,19 @@ describe("plain-English tell copy", () => {
     ).toBe("Mack Hollins off the field in 11 personnel on early downs points to a pass");
   });
 
-  it("writes a one-sentence takeaway with rates and the team baseline", () => {
+  it("writes a one-sentence takeaway with rates and the NFL average in that look", () => {
     expect(tellTakeaway(tell(), "New England Patriots")).toBe(
-      "When the New England Patriots show shotgun on early downs, they throw 75.8% of the time, versus 36.2% otherwise.",
+      "When the New England Patriots show shotgun on early downs, they throw 75.8% of the time, vs. 77.2% NFL average from shotgun.",
     );
   });
 
   it("aligns a low-direction takeaway with the predicted run rate", () => {
     expect(tellHeadline(lowRunTell())).toBe("Under center on early downs points to a run");
     expect(tellTakeaway(lowRunTell(), "New England Patriots")).toBe(
-      "When the New England Patriots show under center on early downs, they run 70.1% of the time, versus 29.6% otherwise.",
+      "When the New England Patriots show under center on early downs, they run 70.1% of the time, vs. 68.4% NFL average from under center.",
     );
     expect(coachingNote(lowRunTell(), "New England Patriots")).toContain("tendency toward run");
-    expect(coachingNote(lowRunTell(), "New England Patriots")).toContain("above the team baseline");
+    expect(coachingNote(lowRunTell(), "New England Patriots")).toContain("NFL average in this same look");
   });
 
   it("keeps a coaching note in plain English", () => {
@@ -122,6 +129,16 @@ describe("tell search", () => {
   it("matches plain-English headline and takeaway copy", () => {
     expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "points to a run")).toBe(true);
     expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "they run 70.1%")).toBe(true);
+    expect(
+      tellTakeaway(
+        tell({
+          cue_type: "player_on_off",
+          cue_plain: "Mack Hollins off the field in 11 personnel",
+          league_cue_rate: 0.636,
+        }),
+        "New England Patriots",
+      ),
+    ).toContain("vs. 63.6% NFL average in that personnel look");
   });
 
   it("matches raw cue, target, and citation identifiers", () => {
@@ -156,7 +173,7 @@ describe("snapshot labels", () => {
       label: "2025 through week 22",
       data_through_week: 22,
     };
-    expect(snapshotOptionLabel(current)).toBe("2026 · Wks 1–16");
-    expect(snapshotOptionLabel(archived)).toBe("2025 · Wk 22");
+    expect(snapshotOptionLabel(current)).toBe("2026 Live (Wks 1–16)");
+    expect(snapshotOptionLabel(archived)).toBe("2025 Full Personnel & On/Off");
   });
 });

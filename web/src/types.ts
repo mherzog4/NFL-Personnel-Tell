@@ -1,4 +1,4 @@
-export type Mode = "self" | "opponent";
+export type Mode = "league" | "self" | "opponent";
 export type Target = "pass" | "screen" | "play_action" | "rpo" | "blitz";
 export type CueType =
   | "personnel_package"
@@ -7,9 +7,11 @@ export type CueType =
   | "motion"
   | "interaction";
 export type SortKey =
+  | "surprise_score"
   | "q_value"
   | "n"
   | "lift_vs_team"
+  | "abs_league_cue_lift"
   | "shrunk_rate"
   | "raw_rate"
   | "cue_plain";
@@ -61,6 +63,12 @@ export interface ExplorerTell {
   team_baseline: number;
   league_baseline: number;
   lift_vs_team: number;
+  league_cue_rate: number;
+  league_cue_lift: number;
+  abs_league_cue_lift: number;
+  structural_prior: boolean;
+  default_visible: boolean;
+  surprise_score: number;
   p_value: number;
   q_value: number;
   complement_n: number;
@@ -131,6 +139,7 @@ export interface ExplorerManifest {
   demo_note: string | null;
   partial?: boolean;
   data_mode?: string;
+  top_league_tells?: ExplorerTell[];
 }
 
 export interface TeamChunk {

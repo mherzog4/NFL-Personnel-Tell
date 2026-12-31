@@ -37,6 +37,12 @@ function tell(partial: Partial<ExplorerTell>): ExplorerTell {
     team_baseline: 0.58,
     league_baseline: 0.55,
     lift_vs_team: 0.33,
+    league_cue_rate: 0.58,
+    league_cue_lift: 0.33,
+    abs_league_cue_lift: 0.33,
+    structural_prior: false,
+    default_visible: true,
+    surprise_score: 0.3,
     p_value: 1e-9,
     q_value: 0.002,
     complement_n: 80,
@@ -85,9 +91,20 @@ describe("filterTells", () => {
 });
 
 describe("sortTells", () => {
-  it("sorts by q ascending by default", () => {
-    const rows = [tell({ id: "b", q_value: 0.04 }), tell({ id: "a", q_value: 0.002 })];
-    expect(sortTells(rows, "q_value", "asc").map((row) => row.id)).toEqual(["a", "b"]);
+  it("sorts by surprise score descending by default", () => {
+    const rows = [
+      tell({ id: "b", surprise_score: 0.12 }),
+      tell({ id: "a", surprise_score: 0.31 }),
+    ];
+    expect(sortTells(rows, "surprise_score", "desc").map((row) => row.id)).toEqual(["a", "b"]);
+  });
+
+  it("hides structural formation priors from the default list", () => {
+    const rows = [
+      tell({ id: "keep" }),
+      tell({ id: "obvious", default_visible: false, structural_prior: true }),
+    ];
+    expect(filterTells(rows, DEFAULT_FILTERS).map((row) => row.id)).toEqual(["keep"]);
   });
 
   it("sorts low-direction tells by the predicted-call rate", () => {
@@ -114,8 +131,9 @@ describe("selection and situation filters", () => {
   it("selects the first visible tell when the current selection is hidden", () => {
     const rows = [tell({ id: "keep" }), tell({ id: "hide", target: "screen" })];
     const visible = filterTells(rows, { ...DEFAULT_FILTERS, target: "pass" });
-    expect(resolveSelectedTell(visible, "hide")?.id).toBe("keep");
+    expect(resolveSelectedTell(visible, "hide")).toBeNull();
     expect(resolveSelectedTell(rows, "hide")?.id).toBe("hide");
+    expect(resolveSelectedTell(rows, "")).toBeNull();
     expect(resolveSelectedTell([], "hide")).toBeNull();
   });
 
@@ -139,6 +157,8 @@ describe("url state", () => {
       team: "BUF",
       opponent: "NE",
       mode: "opponent" as const,
+      sort: "surprise_score" as const,
+      dir: "desc" as const,
       target: "play_action",
       cue: "formation",
       down: "early",

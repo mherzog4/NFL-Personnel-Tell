@@ -15,8 +15,7 @@ export function CitationTable({ citations }: { citations: ExplorerCitation[] }) 
             <th scope="col">Week</th>
             <th scope="col">Qtr</th>
             <th scope="col">Down & dist</th>
-            <th scope="col">Opp</th>
-            <th scope="col">Result</th>
+            <th scope="col">Play description</th>
           </tr>
         </thead>
         <tbody>
@@ -34,12 +33,7 @@ export function CitationTable({ citations }: { citations: ExplorerCitation[] }) 
                 {cite.down ?? "—"}
                 {cite.ydstogo != null ? ` & ${cite.ydstogo}` : ""}
               </td>
-              <td>{cite.opponent ?? "—"}</td>
-              <td>
-                <span className={cite.kind === "counterexample" ? "cite-kind counter" : "cite-kind"}>
-                  {cite.outcome ?? "—"}
-                </span>
-              </td>
+              <td className="cite-desc">{cite.desc ?? cite.outcome ?? "—"}</td>
             </tr>
           ))}
         </tbody>

@@ -113,7 +113,7 @@ def test_delayed_participation_partial_mode_does_not_invent_personnel(tmp_path: 
     assert "not imputed" in text
     explorer = json.loads((current / "explorer" / "manifest.json").read_text())
     assert explorer["partial"] is True
-    assert "partial FTN-only" in explorer["snapshots"][0]["label"]
+    assert "participation pending" in explorer["snapshots"][0]["label"]
 
 
 def test_unchanged_inputs_are_idempotent(tmp_path: Path) -> None:

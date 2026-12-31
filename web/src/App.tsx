@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { CitationTable } from "./components/CitationTable";
 import { RateChart } from "./components/RateChart";
-import { TellTable } from "./components/TellTable";
+import { TellList } from "./components/TellList";
+import { coachingNote, snapshotOptionLabel, tellHeadline, tellSearchHaystack, tellTakeaway } from "./copy";
 import { downloadBlob, loadManifest, loadSnapshotManifest, loadTeamChunk } from "./data";
 import { attributionNotice, citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
 import {
@@ -17,7 +18,7 @@ import type { ExplorerFilters, ExplorerManifest, SortKey, TeamChunk } from "./ty
 import { parseFilters, writeFilters } from "./urlState";
 
 const TARGETS = [
-  ["", "All targets"],
+  ["", "All calls"],
   ["pass", "Run / pass"],
   ["screen", "Screen"],
   ["play_action", "Play-action"],
@@ -26,11 +27,20 @@ const TARGETS = [
 ] as const;
 
 const CUES = [
-  ["", "All cue types"],
-  ["personnel_package", "Personnel package"],
+  ["", "All cue families"],
+  ["personnel_package", "Personnel"],
   ["player_on_off", "Player on/off"],
   ["formation", "Formation"],
   ["motion", "Motion"],
+] as const;
+
+const SITUATIONS = [
+  ["", "Any situation"],
+  ["early", "Early downs"],
+  ["third", "3rd down"],
+  ["red_zone", "Red zone"],
+  ["goal_to_go", "Goal to go"],
+  ["neutral", "Neutral"],
 ] as const;
 
 export function App() {
@@ -43,6 +53,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [listQuery, setListQuery] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const teamToLoad = activeTeam(filters);
   const selectedSnapshotId = filters.snapshot || rootManifest?.default_snapshot || "";
@@ -127,13 +139,22 @@ export function App() {
     };
   }, [teamToLoad, filters.mode, filters.opponent, snapshotPath]);
 
+  const teams = manifest?.teams ?? rootManifest?.teams ?? [];
+  const teamName =
+    teams.find((team) => team.abbr === teamToLoad)?.name ?? teamToLoad;
+  const scoutName = teams.find((team) => team.abbr === filters.team)?.name ?? filters.team;
+
   const visible = useMemo(() => {
     const rows = chunk?.tells ?? [];
-    return sortTells(filterTells(rows, filters), filters.sort, filters.dir);
-  }, [chunk, filters]);
+    const filtered = sortTells(filterTells(rows, filters), filters.sort, filters.dir);
+    const needle = listQuery.trim().toLowerCase();
+    if (!needle) return filtered;
+    return filtered.filter((tell) => tellSearchHaystack(tell, teamName).includes(needle));
+  }, [chunk, filters, listQuery, teamName]);
 
   const selected = visible.find((tell) => tell.id === filters.tell) ?? visible[0] ?? null;
   const citations = selected ? filterCitations(selected, filters.query) : [];
+  const situationValue = currentSituation(filters);
 
   function update(patch: Partial<ExplorerFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -170,111 +191,188 @@ export function App() {
     );
   }
 
-  const teams = manifest?.teams ?? [];
-
   return (
-    <div className="page">
+    <div className="app">
       <a className="skip-link" href="#tells">
         Skip to tells
       </a>
-      <header className="masthead">
-        <p className="kicker">Public nflverse explorer</p>
-        <h1>Personnel Tell Explorer</h1>
-        <p className="lede">
-          Validated personnel, formation, and motion tells for all 32 clubs. Every rate is
-          shrunk, every q-value is from the original scan, and every row opens to film
-          citations.
-        </p>
-        {manifest ? (
-          <p className="freshness">
-            Snapshot <strong>{manifest.snapshot_id}</strong>
-            {manifest.data_through_week != null ? ` · data through week ${manifest.data_through_week}` : ""}
-            {` · generated ${manifest.generated_at_et}`}
-            {` · ${manifest.family_size.toLocaleString()} hypotheses`}
-          </p>
-        ) : null}
-        {manifest?.demo ? (
-          <p className="demo-banner">{manifest.demo_note}</p>
-        ) : manifest?.partial ? (
-          <p className="demo-banner">
-            Partial snapshot: play-by-play and FTN charting are live, participation is pending.
-            Personnel and player on/off tells are withheld until participation is published.
-            Values were not imputed.
-          </p>
-        ) : (
-          <p className="demo-banner">
-            Live nflverse snapshot. Tells are data-verified from public play-by-play,
-            participation, and FTN charting. They are not film-reviewed until watched.
-          </p>
-        )}
-      </header>
 
-      <section className="controls" aria-label="Team, matchup, and filters">
-        <div className="control-row">
-          <label>
-            Team
-            <select
-              value={filters.team}
-              onChange={(event) => update({ team: event.target.value, tell: "" })}
-            >
-              {teams.map((team) => (
-                <option key={team.abbr} value={team.abbr}>
-                  {team.abbr} · {team.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Opponent
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">Personnel Tell</span>
+        </div>
+
+        <div className="mode-switch" role="tablist" aria-label="Explorer mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filters.mode === "self"}
+            className={filters.mode === "self" ? "active" : undefined}
+            onClick={() => update({ mode: "self", tell: "" })}
+          >
+            Self-Scout
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filters.mode === "opponent"}
+            className={filters.mode === "opponent" ? "active" : undefined}
+            onClick={() => update({ mode: "opponent", tell: "" })}
+          >
+            Opponent Tells
+          </button>
+        </div>
+
+        <label className="top-select">
+          <span className="sr-only">Team</span>
+          <select
+            value={filters.team}
+            onChange={(event) => update({ team: event.target.value, tell: "" })}
+          >
+            {teams.map((team) => (
+              <option key={team.abbr} value={team.abbr}>
+                {team.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {filters.mode === "opponent" ? (
+          <label className="top-select">
+            <span className="sr-only">Opponent</span>
             <select
               value={filters.opponent}
               onChange={(event) => update({ opponent: event.target.value, tell: "" })}
             >
-              <option value="">None</option>
+              <option value="">Choose opponent</option>
               {teams
                 .filter((team) => team.abbr !== filters.team)
                 .map((team) => (
                   <option key={team.abbr} value={team.abbr}>
-                    {team.abbr} · {team.name}
+                    {team.name}
                   </option>
                 ))}
             </select>
           </label>
-          <fieldset className="mode-toggle">
-            <legend>View</legend>
-            <label>
-              <input
-                type="radio"
-                name="mode"
-                checked={filters.mode === "self"}
-                onChange={() => update({ mode: "self", tell: "" })}
-              />
-              Self-Scout
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="mode"
-                checked={filters.mode === "opponent"}
-                onChange={() => update({ mode: "opponent", tell: "" })}
-              />
-              Opponent Tells
-            </label>
-          </fieldset>
-        </div>
+        ) : null}
 
-        <div className="control-row filters">
+        <label className="top-select snapshot-select">
+          <span className="sr-only">Season snapshot</span>
+          <select
+            value={selectedSnapshotId}
+            onChange={(event) => update({ snapshot: event.target.value, tell: "" })}
+          >
+            {(rootManifest?.snapshots ?? []).map((snapshot) => (
+              <option key={snapshot.id} value={snapshot.id}>
+                {snapshotOptionLabel(snapshot)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {manifest?.partial ? (
+          <span
+            className="status-pill"
+            title="Play-by-play and FTN charting are live. Participation is pending, so personnel and player on/off tells stay withheld. Values were not imputed."
+          >
+            Participation pending
+          </span>
+        ) : manifest?.demo ? (
+          <span className="status-pill" title={manifest.demo_note ?? undefined}>
+            Demo snapshot
+          </span>
+        ) : null}
+      </header>
+
+      <section className="intro">
+        <h1>Personnel Tell Explorer</h1>
+        <p className="subtitle">
+          Spot what NFL offenses give away before the snap — filtered for real tendencies and
+          backed by exact film citations.
+        </p>
+      </section>
+
+      <section className="filterbar" aria-label="Tell filters">
+        <label>
+          Situation
+          <select
+            value={situationValue}
+            onChange={(event) => update({ ...situationPatch(event.target.value), tell: "" })}
+          >
+            {SITUATIONS.map(([value, label]) => (
+              <option key={value || "any"} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Cue family
+          <select
+            value={filters.cue}
+            onChange={(event) => update({ cue: event.target.value, tell: "" })}
+          >
+            {CUES.map(([value, label]) => (
+              <option key={value || "all"} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="min-sample">
+          Min sample
+          <input
+            type="number"
+            min={1}
+            value={filters.min_n}
+            onChange={(event) => update({ min_n: Number(event.target.value) || 1 })}
+          />
+        </label>
+        <label className="search-field">
+          Search
+          <input
+            type="search"
+            value={listQuery}
+            onChange={(event) => setListQuery(event.target.value)}
+            placeholder="Shotgun, motion, red zone"
+          />
+        </label>
+        <button
+          type="button"
+          className="ghost-btn more-toggle"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((open) => !open)}
+        >
+          {moreOpen ? "Fewer filters" : "More filters"}
+        </button>
+      </section>
+
+      {moreOpen ? (
+        <section className="more-filters" aria-label="Additional filters">
           <label>
-            Snapshot
+            Call
             <select
-              value={filters.snapshot || rootManifest?.default_snapshot || ""}
-              onChange={(event) => update({ snapshot: event.target.value, tell: "" })}
+              value={filters.target}
+              onChange={(event) => update({ target: event.target.value, tell: "" })}
             >
-              {(rootManifest?.snapshots ?? []).map((snapshot) => (
-                <option key={snapshot.id} value={snapshot.id}>
-                  {snapshot.label}
+              {TARGETS.map(([value, label]) => (
+                <option key={value || "all"} value={value}>
+                  {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Distance
+            <select
+              value={filters.distance}
+              onChange={(event) => update({ distance: event.target.value, tell: "" })}
+            >
+              <option value="">Any distance</option>
+              <option value="short">Short (1–3)</option>
+              <option value="medium">Medium (4–6)</option>
+              <option value="long">Long (7+)</option>
             </select>
           </label>
           <label>
@@ -292,79 +390,6 @@ export function App() {
             </select>
           </label>
           <label>
-            Target
-            <select
-              value={filters.target}
-              onChange={(event) => update({ target: event.target.value, tell: "" })}
-            >
-              {TARGETS.map(([value, label]) => (
-                <option key={value || "all"} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Cue type
-            <select
-              value={filters.cue}
-              onChange={(event) => update({ cue: event.target.value, tell: "" })}
-            >
-              {CUES.map(([value, label]) => (
-                <option key={value || "all"} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Down
-            <select value={filters.down} onChange={(event) => update({ down: event.target.value })}>
-              <option value="">Any down</option>
-              <option value="early">Early downs</option>
-              <option value="third">3rd down</option>
-            </select>
-          </label>
-          <label>
-            Distance
-            <select
-              value={filters.distance}
-              onChange={(event) => update({ distance: event.target.value })}
-            >
-              <option value="">Any distance</option>
-              <option value="short">Short (1–3)</option>
-              <option value="medium">Medium (4–6)</option>
-              <option value="long">Long (7+)</option>
-            </select>
-          </label>
-          <label>
-            Field zone
-            <select value={filters.zone} onChange={(event) => update({ zone: event.target.value })}>
-              <option value="">Any zone</option>
-              <option value="red_zone">Red zone</option>
-              <option value="goal_to_go">Goal to go</option>
-            </select>
-          </label>
-          <label>
-            Score state
-            <select
-              value={filters.score}
-              onChange={(event) => update({ score: event.target.value })}
-            >
-              <option value="">Any score state</option>
-              <option value="neutral">Neutral</option>
-            </select>
-          </label>
-          <label>
-            Min n
-            <input
-              type="number"
-              min={1}
-              value={filters.min_n}
-              onChange={(event) => update({ min_n: Number(event.target.value) || 1 })}
-            />
-          </label>
-          <label>
             Max q
             <input
               type="number"
@@ -375,124 +400,145 @@ export function App() {
               onChange={(event) => update({ max_q: Number(event.target.value) })}
             />
           </label>
-        </div>
-        <p className="fdr-note">{manifest?.fdr_note}</p>
-      </section>
-
-      {error ? <p className="error">{error}</p> : null}
-
-      <section id="tells" className="results">
-        <div className="results-head">
-          <h2>
-            {filters.mode === "self" ? "Self-scout" : "Opponent tells"} · {teamToLoad}
-            {filters.mode === "opponent" && filters.opponent
-              ? ` · prepare ${filters.team} for ${filters.opponent}`
-              : ""}
-          </h2>
-          <div className="actions">
-            <button type="button" onClick={() => download("csv")} disabled={!visible.length}>
-              Download CSV
-            </button>
-            <button type="button" onClick={() => download("json")} disabled={!visible.length}>
-              Download JSON
-            </button>
-          </div>
-        </div>
-        {loading ? <p>Loading team chunk…</p> : null}
-        {!loading && visible.length === 0 ? (
-          <p className="empty-state">{emptyStateMessage(filters, chunk?.tells.length ?? 0)}</p>
-        ) : null}
-        {!loading && visible.length > 0 ? (
-          <TellTable
-            tells={visible}
-            selectedId={selected?.id ?? ""}
-            sort={filters.sort}
-            dir={filters.dir}
-            onSelect={(id) => update({ tell: id })}
-            onSort={onSort}
-          />
-        ) : null}
-      </section>
-
-      {selected ? (
-        <section className="detail" aria-live="polite">
-          <h2>{selected.cue_plain}</h2>
-          <p className="detail-meta">
-            {selected.situation_plain} · predicted {selected.predicted_call} · n={selected.n} · k=
-            {selected.k} · {selected.n_games} games · q={formatQ(selected.q_value)} · family{" "}
-            {selected.family_size.toLocaleString()}
+          <p className="fdr-note">
+            {manifest?.fdr_note ??
+              "Displayed q-values are the original full-scan FDR values. Filtering never recomputes FDR."}
           </p>
-          <dl className="stat-grid">
-            <div>
-              <dt>Raw rate</dt>
-              <dd>{formatPct(selected.raw_rate)}</dd>
-            </div>
-            <div>
-              <dt>Shrunk rate</dt>
-              <dd>{formatPct(selected.shrunk_rate)}</dd>
-            </div>
-            <div>
-              <dt>95% CI</dt>
-              <dd>
-                {formatPct(selected.ci_low)}–{formatPct(selected.ci_high)}
-              </dd>
-            </div>
-            <div>
-              <dt>Team baseline</dt>
-              <dd>{formatPct(selected.team_baseline)}</dd>
-            </div>
-            <div>
-              <dt>League baseline</dt>
-              <dd>{formatPct(selected.league_baseline)}</dd>
-            </div>
-            <div>
-              <dt>Original q</dt>
-              <dd>{formatQ(selected.q_value)}</dd>
-            </div>
-          </dl>
-          <RateChart tell={selected} />
-          <div className="cite-head">
-            <h3>Play citations</h3>
-            <label>
-              Search citations
-              <input
-                type="search"
-                value={filters.query}
-                onChange={(event) => update({ query: event.target.value })}
-                placeholder="game_id, opponent, formation, outcome"
-              />
-            </label>
-            <button type="button" onClick={() => void copyCitations()}>
-              {copied ? "Copied" : "Copy Citations"}
-            </button>
-          </div>
-          <p className="film-note">
-            Citations are data-verified from nflverse. They are not film-reviewed until watched.
-            {selected.citation_count > selected.citations.length
-              ? ` Showing ${selected.citations.length} of ${selected.citation_count} cited plays.`
-              : ` ${selected.citations.length} cited plays.`}
-          </p>
-          <CitationTable citations={citations} />
         </section>
       ) : null}
 
+      {error ? <p className="error">{error}</p> : null}
+
+      <main className="workspace">
+        <section id="tells" className="results">
+          <div className="results-head">
+            <div>
+              <h2>
+                {filters.mode === "self" ? "Self-scout" : "Opponent tells"}
+                {` · ${teamName}`}
+              </h2>
+              {filters.mode === "opponent" && filters.opponent ? (
+                <p className="results-sub">Prepare {scoutName} for {teamName}</p>
+              ) : null}
+            </div>
+          </div>
+          {loading ? <p className="status-line">Loading tells…</p> : null}
+          {!loading && visible.length === 0 ? (
+            <p className="empty-state">{emptyStateMessage(filters, chunk?.tells.length ?? 0)}</p>
+          ) : null}
+          {!loading && visible.length > 0 ? (
+            <TellList
+              tells={visible}
+              selectedId={selected?.id ?? ""}
+              teamName={teamName}
+              sort={filters.sort}
+              dir={filters.dir}
+              onSelect={(id) => update({ tell: id })}
+              onSort={onSort}
+            />
+          ) : null}
+        </section>
+
+        <aside className="detail-panel" aria-live="polite">
+          {selected ? (
+            <>
+              <p className="detail-kicker">
+                {teamName}
+                {selected.season != null ? ` · ${selected.season}` : ""}
+              </p>
+              <h2>{tellHeadline(selected)}</h2>
+              <p className="hero-rate">{formatPct(selected.shrunk_rate)}</p>
+              <p className="detail-takeaway">{tellTakeaway(selected, teamName)}</p>
+              <RateChart tell={selected} />
+              <dl className="stat-grid">
+                <div>
+                  <dt>Snaps</dt>
+                  <dd>{selected.n}</dd>
+                </div>
+                <div>
+                  <dt>Raw</dt>
+                  <dd>{formatPct(selected.raw_rate)}</dd>
+                </div>
+                <div>
+                  <dt>Shrunk</dt>
+                  <dd>{formatPct(selected.shrunk_rate)}</dd>
+                </div>
+                <div>
+                  <dt>95% CI</dt>
+                  <dd>
+                    {formatPct(selected.ci_low)}–{formatPct(selected.ci_high)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Team baseline</dt>
+                  <dd>{formatPct(selected.team_baseline)}</dd>
+                </div>
+                <div>
+                  <dt>League baseline</dt>
+                  <dd>{formatPct(selected.league_baseline)}</dd>
+                </div>
+                <div>
+                  <dt>q-value</dt>
+                  <dd>{formatQ(selected.q_value)}</dd>
+                </div>
+                <div>
+                  <dt>Games</dt>
+                  <dd>{selected.n_games}</dd>
+                </div>
+              </dl>
+              <p className="coach-note">{coachingNote(selected, teamName)}</p>
+              <div className="detail-actions">
+                <button type="button" onClick={() => void copyCitations()}>
+                  {copied ? "Copied" : "Copy Citations"}
+                </button>
+                <button type="button" className="ghost-btn" onClick={() => download("csv")} disabled={!visible.length}>
+                  CSV
+                </button>
+                <button type="button" className="ghost-btn" onClick={() => download("json")} disabled={!visible.length}>
+                  JSON
+                </button>
+              </div>
+              <div className="cite-head">
+                <h3>Film citations</h3>
+                <label>
+                  <span className="sr-only">Search citations</span>
+                  <input
+                    type="search"
+                    value={filters.query}
+                    onChange={(event) => update({ query: event.target.value })}
+                    placeholder="game_id, play_id, opponent"
+                  />
+                </label>
+              </div>
+              <p className="film-note">
+                Data-verified from nflverse. Not film-reviewed until watched.
+                {selected.citation_count > selected.citations.length
+                  ? ` Showing ${selected.citations.length} of ${selected.citation_count} cited plays.`
+                  : ` ${selected.citations.length} cited plays.`}
+              </p>
+              <CitationTable citations={citations} />
+            </>
+          ) : (
+            <p className="empty-state">Select a tell to open the film breakdown.</p>
+          )}
+        </aside>
+      </main>
+
       {manifest ? (
         <footer className="attribution">
-          <h2>Attribution and license</h2>
           <p>{manifest.attribution.statement}</p>
           <p>{manifest.attribution.modifications}</p>
-          <p>{manifest.attribution.data_boundary}</p>
-          <ul>
-            {manifest.attribution.licenses.map((license) => (
-              <li key={license.id}>
-                <a href={license.url}>{license.name}</a> — {license.applies_to}
-              </li>
-            ))}
-          </ul>
           <p>
-            Source code: <a href={manifest.attribution.repo_url}>{manifest.attribution.repo_url}</a>
-            . Derived snapshot license: {manifest.attribution.derived_data_license}. Software:{" "}
-            {manifest.attribution.software_license}.
+            {manifest.attribution.licenses.map((license, index) => (
+              <span key={license.id}>
+                {index > 0 ? " · " : ""}
+                <a href={license.url}>{license.name}</a>
+              </span>
+            ))}
+            {" · "}
+            Derived data {manifest.attribution.derived_data_license}. Software{" "}
+            {manifest.attribution.software_license}.{" "}
+            <a href={manifest.attribution.repo_url}>Source</a>
           </p>
           <p className="fine-print">{attributionNotice(manifest.attribution)}</p>
         </footer>
@@ -501,3 +547,27 @@ export function App() {
   );
 }
 
+function currentSituation(filters: ExplorerFilters): string {
+  if (filters.down === "early" && !filters.distance && !filters.zone && !filters.score) return "early";
+  if (filters.down === "third" && !filters.distance && !filters.zone && !filters.score) return "third";
+  if (filters.zone === "red_zone" && !filters.down && !filters.distance && !filters.score) {
+    return "red_zone";
+  }
+  if (filters.zone === "goal_to_go" && !filters.down && !filters.distance && !filters.score) {
+    return "goal_to_go";
+  }
+  if (filters.score === "neutral" && !filters.down && !filters.distance && !filters.zone) {
+    return "neutral";
+  }
+  return "";
+}
+
+function situationPatch(value: string): Partial<ExplorerFilters> {
+  const clear = { down: "", distance: "", zone: "", score: "" };
+  if (value === "early") return { ...clear, down: "early" };
+  if (value === "third") return { ...clear, down: "third" };
+  if (value === "red_zone") return { ...clear, zone: "red_zone" };
+  if (value === "goal_to_go") return { ...clear, zone: "goal_to_go" };
+  if (value === "neutral") return { ...clear, score: "neutral" };
+  return clear;
+}

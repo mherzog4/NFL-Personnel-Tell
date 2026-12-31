@@ -66,9 +66,7 @@ CALL_VERB = {
     ("blitz", "low"): "did not blitz",
 }
 
-ATTRIBUTION_LINE = (
-    "nflverse / FTN Data · CC-BY 4.0 & CC-BY-SA 4.0 · derived tables modified"
-)
+ATTRIBUTION_LINE = "nflverse / FTN Data · CC-BY 4.0 & CC-BY-SA 4.0 · derived tables modified"
 FILM_NOTE = "Data-verified from nflverse. Not yet film-reviewed."
 CREDIT_LINE = "per @FantasyPtsData"
 
@@ -150,29 +148,27 @@ def coverage_label(tell: CardTell) -> str:
     if tell.season and weeks:
         if weeks[0] == weeks[-1]:
             return f"{tell.season} · week {weeks[0]}"
-        return f"{tell.season} · weeks {weeks[0]}–{weeks[-1]}"
+        return f"{tell.season} · weeks {weeks[0]}-{weeks[-1]}"
     if tell.season and tell.data_through_week:
         return f"{tell.season} · through week {tell.data_through_week}"
     if tell.season:
         return str(tell.season)
     if weeks:
-        return f"weeks {weeks[0]}–{weeks[-1]}"
+        return f"weeks {weeks[0]}-{weeks[-1]}"
     return "season coverage unavailable"
 
 
 def rate_line(tell: CardTell) -> str:
     return (
         f"Raw {pct(tell.raw_rate)} · shrunk {pct(tell.shrunk_rate)} · "
-        f"95% interval {pct(tell.ci_low)}–{pct(tell.ci_high)}"
+        f"95% interval {pct(tell.ci_low)}-{pct(tell.ci_high)}"
     )
 
 
 def baseline_line(tell: CardTell) -> str:
     team = pct(tell.team_baseline)
     league = pct(tell.league_baseline)
-    team_bit = (
-        "Team baseline unavailable" if team == "unavailable" else f"Team baseline {team}"
-    )
+    team_bit = "Team baseline unavailable" if team == "unavailable" else f"Team baseline {team}"
     league_bit = (
         "League baseline unavailable" if league == "unavailable" else f"League baseline {league}"
     )
@@ -187,7 +183,7 @@ def sample_line(tell: CardTell) -> str:
 def footer_stats(tell: CardTell) -> str:
     return (
         f"q = {q_fmt(tell.q_value)} · 95% credible interval "
-        f"{pct(tell.ci_low)}–{pct(tell.ci_high)} · {coverage_label(tell)}"
+        f"{pct(tell.ci_low)}-{pct(tell.ci_high)} · {coverage_label(tell)}"
     )
 
 

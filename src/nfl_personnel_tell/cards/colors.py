@@ -77,7 +77,7 @@ def contrast_ratio(foreground: str, background: str) -> float:
 def _mix(color: str, toward: str, amount: float) -> str:
     src = _rgb(color)
     dst = _rgb(toward)
-    mixed = tuple(int(round(a + (b - a) * amount)) for a, b in zip(src, dst, strict=True))
+    mixed = tuple(round(a + (b - a) * amount) for a, b in zip(src, dst, strict=True))
     return "#{:02X}{:02X}{:02X}".format(*mixed)
 
 

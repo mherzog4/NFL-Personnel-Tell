@@ -30,9 +30,7 @@ def _first_existing(paths: tuple[Path, ...]) -> Path:
     for path in paths:
         if path.is_file():
             return path
-    raise FileNotFoundError(
-        "No usable sans-serif font found. Install fonts-liberation or Inter."
-    )
+    raise FileNotFoundError("No usable sans-serif font found. Install fonts-liberation or Inter.")
 
 
 @lru_cache(maxsize=1)

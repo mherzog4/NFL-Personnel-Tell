@@ -128,7 +128,9 @@ def _add_text(
     if max_width is not None:
         width = min(width, max_width)
     scene.texts.append(
-        TextBox(text=text, x=x, y=y, w=width, h=height, size=size, fill=fill, weight=weight, role=role)
+        TextBox(
+            text=text, x=x, y=y, w=width, h=height, size=size, fill=fill, weight=weight, role=role
+        )
     )
     scene.ops.append(
         DrawOp(
@@ -146,7 +148,9 @@ def _add_text(
     return y + height
 
 
-def _fit_headline(text: str, max_width: float, max_lines: int, start_size: int) -> tuple[int, list[str]]:
+def _fit_headline(
+    text: str, max_width: float, max_lines: int, start_size: int
+) -> tuple[int, list[str]]:
     size = start_size
     while size >= 32:
         lines = wrap_text(text, "bold", size, max_width)
@@ -283,12 +287,29 @@ def build_scene(
             )
         )
         scene.ops.append(
-            DrawOp("line", {"x1": left, "y1": axis_y - 22, "x2": left, "y2": axis_y + 22, "fill": SHRUNK, "width": 3})
+            DrawOp(
+                "line",
+                {
+                    "x1": left,
+                    "y1": axis_y - 22,
+                    "x2": left,
+                    "y2": axis_y + 22,
+                    "fill": SHRUNK,
+                    "width": 3,
+                },
+            )
         )
         scene.ops.append(
             DrawOp(
                 "line",
-                {"x1": right, "y1": axis_y - 22, "x2": right, "y2": axis_y + 22, "fill": SHRUNK, "width": 3},
+                {
+                    "x1": right,
+                    "y1": axis_y - 22,
+                    "x2": right,
+                    "y2": axis_y + 22,
+                    "fill": SHRUNK,
+                    "width": 3,
+                },
             )
         )
 
@@ -301,7 +322,14 @@ def build_scene(
         scene.ops.append(
             DrawOp(
                 "line",
-                {"x1": tx, "y1": axis_y - 34, "x2": tx, "y2": axis_y + 34, "fill": TEAM_MARK, "width": 4},
+                {
+                    "x1": tx,
+                    "y1": axis_y - 34,
+                    "x2": tx,
+                    "y2": axis_y + 34,
+                    "fill": TEAM_MARK,
+                    "width": 4,
+                },
             )
         )
     if league_base is not None:
@@ -351,7 +379,7 @@ def build_scene(
     legend = [
         ("circle", f"Raw {pct(tell.raw_rate)}", RAW),
         ("diamond", f"Shrunk {pct(tell.shrunk_rate)}", SHRUNK),
-        ("ci", f"95% CI {pct(tell.ci_low)}–{pct(tell.ci_high)}", SHRUNK),
+        ("ci", f"95% CI {pct(tell.ci_low)}-{pct(tell.ci_high)}", SHRUNK),
         (
             "tick",
             "Team baseline unavailable"
@@ -425,7 +453,9 @@ def build_scene(
             )
         else:
             scene.ops.append(
-                DrawOp("rect", {"x": legend_x + 1, "y": mark_y - 7, "w": 14, "h": 14, "fill": color})
+                DrawOp(
+                    "rect", {"x": legend_x + 1, "y": mark_y - 7, "w": 14, "h": 14, "fill": color}
+                )
             )
         _add_text(
             scene,
@@ -441,7 +471,17 @@ def build_scene(
     y = legend_y + 48
 
     scene.ops.append(
-        DrawOp("line", {"x1": MARGIN + 28, "y1": y, "x2": width - MARGIN - 28, "y2": y, "fill": RULE, "width": 2})
+        DrawOp(
+            "line",
+            {
+                "x1": MARGIN + 28,
+                "y1": y,
+                "x2": width - MARGIN - 28,
+                "y2": y,
+                "fill": RULE,
+                "width": 2,
+            },
+        )
     )
     y += 24
     y = _add_text(
@@ -573,5 +613,7 @@ def boxes_overlap(scene: CardScene, *, tolerance: float = 2.0) -> list[str]:
             overlap_w = min(left.x + left.w, right.x + right.w) - max(left.x, right.x)
             overlap_h = min(left.y + left.h, right.y + right.h) - max(left.y, right.y)
             if overlap_w > tolerance and overlap_h > tolerance:
-                problems.append(f"{left.role} overlaps {right.role}: {left.text!r} / {right.text!r}")
+                problems.append(
+                    f"{left.role} overlaps {right.role}: {left.text!r} / {right.text!r}"
+                )
     return problems

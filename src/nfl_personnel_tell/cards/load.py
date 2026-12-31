@@ -186,9 +186,7 @@ def load_explorer_snapshot(path: Path, *, team: str | None = None) -> list[CardT
         if not chunk_path.is_file():
             raise CardInputError(f"Explorer chunk not found: {chunk_path}")
         chunk = TeamChunk.model_validate(json.loads(chunk_path.read_text(encoding="utf-8")))
-        return [
-            card_tell_from_explorer(tell, data_through_week=through) for tell in chunk.tells
-        ]
+        return [card_tell_from_explorer(tell, data_through_week=through) for tell in chunk.tells]
     tells: list[CardTell] = []
     for chunk_path in sorted(teams_dir.glob("*.json")):
         chunk = TeamChunk.model_validate(json.loads(chunk_path.read_text(encoding="utf-8")))
@@ -215,7 +213,9 @@ def load_from_features(
         features = features.filter(pl.col("week").is_between(weeks[0], weeks[1]))
     teams = [team.upper()] if team else None
     result = scan_features(features, teams=teams, season=season, config=config)
-    through = int(features["week"].max()) if features.height and "week" in features.columns else None
+    through = (
+        int(features["week"].max()) if features.height and "week" in features.columns else None
+    )
     tells = [card_tell_from_scan(tell, data_through_week=through) for tell in result.tells]
     tells.extend(card_tell_from_scan(tell, data_through_week=through) for tell in result.rejected)
     return tells

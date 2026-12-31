@@ -68,9 +68,7 @@ def select_tell(
 ) -> CardTell:
     scoped = filter_team(tells, team)
     if not scoped:
-        raise CardSelectionError(
-            "No tells found" + (f" for team {team.upper()}" if team else "")
-        )
+        raise CardSelectionError("No tells found" + (f" for team {team.upper()}" if team else ""))
     if query:
         if query.isdigit():
             index = int(query)

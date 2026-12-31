@@ -95,7 +95,11 @@ def render_svg(scene: CardScene) -> str:
             font = load_font(str(payload["weight"]), int(payload["size"]))
             ascent, _descent = font.getmetrics()
             baseline = float(payload["y"]) + ascent
-            weight = "700" if payload["weight"] == "bold" else ("500" if payload["weight"] == "medium" else "400")
+            weight = (
+                "700"
+                if payload["weight"] == "bold"
+                else ("500" if payload["weight"] == "medium" else "400")
+            )
             parts.append(
                 f'<text x="{payload["x"]}" y="{baseline}" fill="{payload["fill"]}" '
                 f'font-family="{escape(family)}" font-size="{payload["size"]}" '

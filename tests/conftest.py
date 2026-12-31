@@ -72,6 +72,7 @@ def make_feature_row(
         "posteam": team,
         "defteam": opponent,
         "qtr": qtr,
+        "clock": "12:00",
         "down": down,
         "ydstogo": ydstogo,
         "yardline_100": yardline_100,

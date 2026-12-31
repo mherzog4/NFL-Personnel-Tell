@@ -76,6 +76,7 @@ def _citations(frame: pl.DataFrame, *, limit: int | None = None) -> list[PlayCit
     play_ids = rows["play_id"].to_list()
     weeks = rows["week"].to_list() if "week" in rows.columns else [None] * rows.height
     qtrs = rows["qtr"].to_list() if "qtr" in rows.columns else [None] * rows.height
+    clocks = rows["clock"].to_list() if "clock" in rows.columns else [None] * rows.height
     downs = rows["down"].to_list() if "down" in rows.columns else [None] * rows.height
     ydstogo = rows["ydstogo"].to_list() if "ydstogo" in rows.columns else [None] * rows.height
     descs = rows["desc"].to_list() if "desc" in rows.columns else [None] * rows.height
@@ -85,6 +86,7 @@ def _citations(frame: pl.DataFrame, *, limit: int | None = None) -> list[PlayCit
             play_id=int(play_ids[i]),
             week=_as_int(weeks[i]),
             qtr=_as_int(qtrs[i]),
+            clock=None if clocks[i] is None else str(clocks[i]),
             down=_as_int(downs[i]),
             ydstogo=_as_int(ydstogo[i]),
             desc=descs[i],
@@ -412,9 +414,7 @@ def scan_features(
         if checked.n > 0:
             eligible = cue_df.filter(pl.col(target_col).is_not_null())
             checked.citations = _citations(eligible)
-            checked.counterexamples = _citations(
-                cue_df.filter(pl.col(target_col) == fail_value), limit=12
-            )
+            checked.counterexamples = _citations(cue_df.filter(pl.col(target_col) == fail_value))
         else:
             checked.citations = []
             checked.counterexamples = []

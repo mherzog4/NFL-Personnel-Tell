@@ -23,6 +23,7 @@ dependencies = [
   "pyarrow>=15",
   "pydantic>=2.6",
   "scipy>=1.11",
+  "weasyprint>=70.0",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +42,7 @@ Repository = "https://github.com/mherzog4/NFL-Personnel-Tell"
 
 [dependency-groups]
 dev = [
+  "pypdf>=7.4.2",
   "pytest>=8.0",
   "ruff>=0.6",
 ]

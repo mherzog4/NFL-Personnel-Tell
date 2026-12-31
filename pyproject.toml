@@ -1,0 +1,76 @@
+[project]
+name = "nfl-personnel-tell"
+version = "0.1.0"
+description = "NFL personnel, formation, and motion tell detector using public nflverse data."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Matt Herzog" }]
+keywords = ["nfl", "nflverse", "football", "analytics", "personnel"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = [
+  "nflreadpy==0.2.1",
+  "numpy>=1.26",
+  "polars>=1.0",
+  "pyarrow>=15",
+  "pydantic>=2.6",
+  "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+nfl-personnel-tell = "nfl_personnel_tell.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mherzog4/NFL-Personnel-Tell"
+Repository = "https://github.com/mherzog4/NFL-Personnel-Tell"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+nfl_personnel_tell = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["nfl_personnel_tell"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

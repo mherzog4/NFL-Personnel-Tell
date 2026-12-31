@@ -66,10 +66,37 @@ class CoverageDecision:
         return "complete"
 
 
+def week_from_game_id(game_id: str) -> int | None:
+    parts = str(game_id).split("_")
+    if len(parts) < 2:
+        return None
+    try:
+        return int(parts[1])
+    except ValueError:
+        return None
+
+
+def season_from_game_id(game_id: str) -> int | None:
+    parts = str(game_id).split("_")
+    if not parts:
+        return None
+    try:
+        return int(parts[0])
+    except ValueError:
+        return None
+
+
 def _weeks(frame: pl.DataFrame) -> list[int]:
-    if frame.is_empty() or "week" not in frame.columns:
+    if frame.is_empty():
         return []
-    return sorted({int(week) for week in frame["week"].drop_nulls().to_list()})
+    if "week" in frame.columns:
+        return sorted({int(week) for week in frame["week"].drop_nulls().to_list()})
+    weeks: set[int] = set()
+    for game_id in _game_ids(frame):
+        week = week_from_game_id(game_id)
+        if week is not None:
+            weeks.add(week)
+    return sorted(weeks)
 
 
 def _game_ids(frame: pl.DataFrame) -> list[str]:

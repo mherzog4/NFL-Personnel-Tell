@@ -25,7 +25,7 @@ from nfl_personnel_tell.models import PlayCitation, ScanResult, Tell
 from tests.test_brief import make_tell
 
 ROOT = Path(__file__).resolve().parents[1]
-NE_EXPLORER = ROOT / "web" / "public" / "data" / "teams" / "NE.json"
+NE_EXPLORER = ROOT / "web" / "public" / "data" / "snapshots" / "2025-w22" / "teams" / "NE.json"
 
 
 def _cite(game_id: str, play_id: int, *, week: int = 1) -> PlayCitation:
@@ -208,7 +208,7 @@ def test_explorer_snapshot_hollins_card(tmp_path: Path) -> None:
         [
             "card",
             "--from-explorer",
-            str(ROOT / "web" / "public" / "data"),
+            str(ROOT / "web" / "public" / "data" / "snapshots" / "2025-w22"),
             "--team",
             "NE",
             "--tell",

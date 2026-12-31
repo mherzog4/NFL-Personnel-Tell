@@ -97,6 +97,7 @@ class SnapshotInfo(BaseModel):
     source: str = "nflverse"
     partial: bool = False
     data_mode: str = "complete"
+    path: str = ""
 
 
 class AttributionBlock(BaseModel):

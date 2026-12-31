@@ -84,9 +84,12 @@ PDF export uses WeasyPrint and needs its native libraries (`pango`, `cairo`,
 `harfbuzz`). CI installs those on Ubuntu. Markdown, HTML, and the citations CSV
 do not need the PDF stack.
 
-Export a static snapshot and open the public explorer. The committed snapshot
-is the live 2025 nflverse scan through week 22, covering all 32 teams and the
-Mack Hollins Patriots tell. A fixture demo remains available for offline use:
+Export a static snapshot and open the public explorer. The default committed
+snapshot is the live 2026 nflverse scan through week 16. It is labeled partial
+because `pbp_participation_2026` is not published yet; FTN charting and
+play-by-play are live, and personnel values were not imputed. The 2025 week-22
+snapshot remains selectable in the explorer. A fixture demo remains available
+for offline use:
 
 ```bash
 uv run nfl-tell explorer-export --demo --out-dir web/public/data
@@ -107,7 +110,10 @@ writes a PNG, optional SVG, `*.alt.txt`, and a draft `*.caption.txt`. It never
 posts. Tells that missed FDR or the other detector filters are refused.
 
 ```bash
-uv run nfl-tell card --from-explorer web/public/data --team NE \
+uv run nfl-tell card --from-explorer web/public/data --team LA \
+  --tell "LA|2026|formation_UNDER CENTER|early_down|play_action|high" \
+  --format square --out-dir cards/la-2026
+uv run nfl-tell card --from-explorer web/public/data/snapshots/2025-w22 --team NE \
   --tell "player_off:00-0033555:Mack Hollins|personnel_11|early_down|pass|high" \
   --format both --svg --out-dir cards/hollins
 uv run nfl-tell card --from-scan out/tells.json --team NE --format square

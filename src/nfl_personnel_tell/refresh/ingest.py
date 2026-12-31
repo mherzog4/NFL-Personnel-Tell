@@ -11,7 +11,11 @@ from nfl_personnel_tell.data.cache import CacheMissError
 from nfl_personnel_tell.data.loader import Fetcher, NflverseLoader
 from nfl_personnel_tell.data.sources import DATASETS
 from nfl_personnel_tell.refresh.checksum import frame_checksum
-from nfl_personnel_tell.refresh.coverage import CORE_DATASETS, DatasetCoverage, dataset_coverage
+from nfl_personnel_tell.refresh.coverage import (
+    CORE_DATASETS,
+    DatasetCoverage,
+    dataset_coverage,
+)
 
 OPTIONAL_DATASETS = {"participation", "ftn_charting"}
 
@@ -113,6 +117,23 @@ def ingest_seasons(
         frame = _concat(frames)
         if dataset != "players" and not frame.is_empty() and "season" in frame.columns:
             current = frame.filter(pl.col("season") == season)
+        elif dataset != "players" and not frame.is_empty():
+            game_col = (
+                "game_id"
+                if "game_id" in frame.columns
+                else ("nflverse_game_id" if "nflverse_game_id" in frame.columns else None)
+            )
+            if game_col is not None:
+                current = frame.filter(
+                    pl.col(game_col)
+                    .cast(pl.Utf8)
+                    .str.split("_")
+                    .list.get(0)
+                    .cast(pl.Int64, strict=False)
+                    == season
+                )
+            else:
+                current = frame
         else:
             current = frame
         checksum = frame_checksum(current if dataset != "players" else frame)

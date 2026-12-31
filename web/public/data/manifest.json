@@ -1,10 +1,25 @@
 {
   "schema_version": 1,
-  "snapshot_id": "2025-w22",
+  "snapshot_id": "2026-w16-partial-77c3d47099d1",
   "seasons": [
+    2026,
     2025
   ],
   "snapshots": [
+    {
+      "id": "2026-w16-partial-77c3d47099d1",
+      "season": 2026,
+      "label": "2026 through week 16 (partial, participation pending)",
+      "data_through_week": 16,
+      "generated_at_et": "2026-12-31 15:05 ET",
+      "family_size": 5720,
+      "testing_family": "league",
+      "tell_count": 700,
+      "source": "nflverse",
+      "partial": true,
+      "data_mode": "partial_ftn_only",
+      "path": ""
+    },
     {
       "id": "2025-w22",
       "season": 2025,
@@ -14,303 +29,306 @@
       "family_size": 112996,
       "testing_family": "league",
       "tell_count": 1593,
-      "source": "nflverse"
+      "source": "nflverse",
+      "path": "snapshots/2025-w22",
+      "partial": false,
+      "data_mode": "complete"
     }
   ],
-  "default_snapshot": "2025-w22",
-  "data_through_week": 22,
-  "generated_at_et": "2026-12-31 13:58 ET",
-  "family_size": 112996,
+  "default_snapshot": "2026-w16-partial-77c3d47099d1",
+  "data_through_week": 16,
+  "generated_at_et": "2026-12-31 15:05 ET",
+  "family_size": 5720,
   "testing_family": "league",
   "fdr_note": "Displayed q-values are the original Benjamini-Hochberg FDR values from the full scan family. Filtering the explorer never recomputes or restates FDR.",
   "teams": [
     {
       "abbr": "ARI",
       "name": "Arizona Cardinals",
-      "tell_count": 34,
-      "offense_tells": 33,
-      "defense_tells": 1,
+      "tell_count": 22,
+      "offense_tells": 22,
+      "defense_tells": 0,
       "chunk": "teams/ARI.json",
-      "bytes": 1369773
+      "bytes": 944510
     },
     {
       "abbr": "ATL",
       "name": "Atlanta Falcons",
-      "tell_count": 49,
-      "offense_tells": 49,
+      "tell_count": 24,
+      "offense_tells": 24,
       "defense_tells": 0,
       "chunk": "teams/ATL.json",
-      "bytes": 1881235
+      "bytes": 814678
     },
     {
       "abbr": "BAL",
       "name": "Baltimore Ravens",
-      "tell_count": 54,
-      "offense_tells": 53,
-      "defense_tells": 1,
+      "tell_count": 19,
+      "offense_tells": 19,
+      "defense_tells": 0,
       "chunk": "teams/BAL.json",
-      "bytes": 1497895
+      "bytes": 721312
     },
     {
       "abbr": "BUF",
       "name": "Buffalo Bills",
-      "tell_count": 77,
-      "offense_tells": 77,
-      "defense_tells": 0,
+      "tell_count": 30,
+      "offense_tells": 29,
+      "defense_tells": 1,
       "chunk": "teams/BUF.json",
-      "bytes": 3276833
+      "bytes": 1301069
     },
     {
       "abbr": "CAR",
       "name": "Carolina Panthers",
-      "tell_count": 51,
-      "offense_tells": 51,
+      "tell_count": 36,
+      "offense_tells": 36,
       "defense_tells": 0,
       "chunk": "teams/CAR.json",
-      "bytes": 2114265
+      "bytes": 1350524
     },
     {
       "abbr": "CHI",
       "name": "Chicago Bears",
-      "tell_count": 41,
-      "offense_tells": 41,
+      "tell_count": 20,
+      "offense_tells": 20,
       "defense_tells": 0,
       "chunk": "teams/CHI.json",
-      "bytes": 1635447
+      "bytes": 757550
     },
     {
       "abbr": "CIN",
       "name": "Cincinnati Bengals",
-      "tell_count": 56,
-      "offense_tells": 55,
-      "defense_tells": 1,
+      "tell_count": 20,
+      "offense_tells": 20,
+      "defense_tells": 0,
       "chunk": "teams/CIN.json",
-      "bytes": 2329109
+      "bytes": 993440
     },
     {
       "abbr": "CLE",
       "name": "Cleveland Browns",
-      "tell_count": 63,
-      "offense_tells": 63,
+      "tell_count": 20,
+      "offense_tells": 20,
       "defense_tells": 0,
       "chunk": "teams/CLE.json",
-      "bytes": 1917131
+      "bytes": 814108
     },
     {
       "abbr": "DAL",
       "name": "Dallas Cowboys",
-      "tell_count": 43,
-      "offense_tells": 43,
+      "tell_count": 21,
+      "offense_tells": 21,
       "defense_tells": 0,
       "chunk": "teams/DAL.json",
-      "bytes": 2074075
+      "bytes": 959318
     },
     {
       "abbr": "DEN",
       "name": "Denver Broncos",
-      "tell_count": 85,
-      "offense_tells": 85,
+      "tell_count": 31,
+      "offense_tells": 31,
       "defense_tells": 0,
       "chunk": "teams/DEN.json",
-      "bytes": 4335278
+      "bytes": 1496149
     },
     {
       "abbr": "DET",
       "name": "Detroit Lions",
-      "tell_count": 47,
-      "offense_tells": 47,
+      "tell_count": 20,
+      "offense_tells": 20,
       "defense_tells": 0,
       "chunk": "teams/DET.json",
-      "bytes": 2156045
+      "bytes": 803308
     },
     {
       "abbr": "GB",
       "name": "Green Bay Packers",
-      "tell_count": 45,
-      "offense_tells": 45,
+      "tell_count": 19,
+      "offense_tells": 19,
       "defense_tells": 0,
       "chunk": "teams/GB.json",
-      "bytes": 2157036
+      "bytes": 760986
     },
     {
       "abbr": "HOU",
       "name": "Houston Texans",
-      "tell_count": 50,
-      "offense_tells": 50,
+      "tell_count": 14,
+      "offense_tells": 14,
       "defense_tells": 0,
       "chunk": "teams/HOU.json",
-      "bytes": 2317086
+      "bytes": 617603
     },
     {
       "abbr": "IND",
       "name": "Indianapolis Colts",
-      "tell_count": 40,
-      "offense_tells": 40,
+      "tell_count": 19,
+      "offense_tells": 19,
       "defense_tells": 0,
       "chunk": "teams/IND.json",
-      "bytes": 1885941
+      "bytes": 774343
     },
     {
       "abbr": "JAX",
       "name": "Jacksonville Jaguars",
-      "tell_count": 49,
-      "offense_tells": 49,
+      "tell_count": 26,
+      "offense_tells": 26,
       "defense_tells": 0,
       "chunk": "teams/JAX.json",
-      "bytes": 2325237
+      "bytes": 1194941
     },
     {
       "abbr": "KC",
       "name": "Kansas City Chiefs",
-      "tell_count": 35,
-      "offense_tells": 35,
+      "tell_count": 19,
+      "offense_tells": 19,
       "defense_tells": 0,
       "chunk": "teams/KC.json",
-      "bytes": 1868695
+      "bytes": 980823
     },
     {
       "abbr": "LA",
       "name": "Los Angeles Rams",
-      "tell_count": 64,
-      "offense_tells": 64,
+      "tell_count": 29,
+      "offense_tells": 29,
       "defense_tells": 0,
       "chunk": "teams/LA.json",
-      "bytes": 3266998
+      "bytes": 1329308
     },
     {
       "abbr": "LAC",
       "name": "Los Angeles Chargers",
-      "tell_count": 53,
-      "offense_tells": 53,
+      "tell_count": 23,
+      "offense_tells": 23,
       "defense_tells": 0,
       "chunk": "teams/LAC.json",
-      "bytes": 2363695
+      "bytes": 910051
     },
     {
       "abbr": "LV",
       "name": "Las Vegas Raiders",
-      "tell_count": 41,
-      "offense_tells": 41,
+      "tell_count": 22,
+      "offense_tells": 22,
       "defense_tells": 0,
       "chunk": "teams/LV.json",
-      "bytes": 1393537
+      "bytes": 720281
     },
     {
       "abbr": "MIA",
       "name": "Miami Dolphins",
-      "tell_count": 37,
-      "offense_tells": 37,
+      "tell_count": 20,
+      "offense_tells": 20,
       "defense_tells": 0,
       "chunk": "teams/MIA.json",
-      "bytes": 1315452
+      "bytes": 685162
     },
     {
       "abbr": "MIN",
       "name": "Minnesota Vikings",
-      "tell_count": 45,
-      "offense_tells": 45,
+      "tell_count": 21,
+      "offense_tells": 21,
       "defense_tells": 0,
       "chunk": "teams/MIN.json",
-      "bytes": 1795437
+      "bytes": 798374
     },
     {
       "abbr": "NE",
       "name": "New England Patriots",
-      "tell_count": 57,
-      "offense_tells": 57,
+      "tell_count": 18,
+      "offense_tells": 18,
       "defense_tells": 0,
       "chunk": "teams/NE.json",
-      "bytes": 2366845
+      "bytes": 657115
     },
     {
       "abbr": "NO",
       "name": "New Orleans Saints",
-      "tell_count": 34,
-      "offense_tells": 34,
+      "tell_count": 16,
+      "offense_tells": 16,
       "defense_tells": 0,
       "chunk": "teams/NO.json",
-      "bytes": 1687348
+      "bytes": 792791
     },
     {
       "abbr": "NYG",
       "name": "New York Giants",
-      "tell_count": 32,
-      "offense_tells": 32,
+      "tell_count": 22,
+      "offense_tells": 22,
       "defense_tells": 0,
       "chunk": "teams/NYG.json",
-      "bytes": 1752743
+      "bytes": 1041523
     },
     {
       "abbr": "NYJ",
       "name": "New York Jets",
-      "tell_count": 33,
-      "offense_tells": 33,
+      "tell_count": 22,
+      "offense_tells": 22,
       "defense_tells": 0,
       "chunk": "teams/NYJ.json",
-      "bytes": 1701660
+      "bytes": 980020
     },
     {
       "abbr": "PHI",
       "name": "Philadelphia Eagles",
-      "tell_count": 47,
-      "offense_tells": 47,
+      "tell_count": 19,
+      "offense_tells": 19,
       "defense_tells": 0,
       "chunk": "teams/PHI.json",
-      "bytes": 2064346
+      "bytes": 732326
     },
     {
       "abbr": "PIT",
       "name": "Pittsburgh Steelers",
-      "tell_count": 80,
-      "offense_tells": 80,
+      "tell_count": 20,
+      "offense_tells": 20,
       "defense_tells": 0,
       "chunk": "teams/PIT.json",
-      "bytes": 2892721
+      "bytes": 750303
     },
     {
       "abbr": "SEA",
       "name": "Seattle Seahawks",
-      "tell_count": 54,
-      "offense_tells": 54,
+      "tell_count": 22,
+      "offense_tells": 22,
       "defense_tells": 0,
       "chunk": "teams/SEA.json",
-      "bytes": 1926652
+      "bytes": 778151
     },
     {
       "abbr": "SF",
       "name": "San Francisco 49ers",
-      "tell_count": 35,
-      "offense_tells": 35,
+      "tell_count": 23,
+      "offense_tells": 23,
       "defense_tells": 0,
       "chunk": "teams/SF.json",
-      "bytes": 1432598
+      "bytes": 717386
     },
     {
       "abbr": "TB",
       "name": "Tampa Bay Buccaneers",
-      "tell_count": 57,
-      "offense_tells": 57,
+      "tell_count": 23,
+      "offense_tells": 23,
       "defense_tells": 0,
       "chunk": "teams/TB.json",
-      "bytes": 2712975
+      "bytes": 1106684
     },
     {
       "abbr": "TEN",
       "name": "Tennessee Titans",
-      "tell_count": 46,
-      "offense_tells": 46,
+      "tell_count": 21,
+      "offense_tells": 21,
       "defense_tells": 0,
       "chunk": "teams/TEN.json",
-      "bytes": 2165606
+      "bytes": 987722
     },
     {
       "abbr": "WAS",
       "name": "Washington Commanders",
-      "tell_count": 59,
-      "offense_tells": 59,
+      "tell_count": 19,
+      "offense_tells": 19,
       "defense_tells": 0,
       "chunk": "teams/WAS.json",
-      "bytes": 2329959
+      "bytes": 690779
     }
   ],
   "attribution": {
@@ -342,16 +360,41 @@
     "data_boundary": "This snapshot uses only public nflverse tables."
   },
   "coverage": {
-    "seasons": [],
-    "weeks": [],
-    "pbp_plays": 0,
+    "seasons": [
+      2026
+    ],
+    "weeks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "pbp_plays": 41761,
     "joined_participation": 0,
-    "joined_ftn": 0,
-    "eligible_snaps": 34404,
-    "missing_participation_seasons": [],
+    "joined_ftn": 40541,
+    "eligible_snaps": 29284,
+    "missing_participation_seasons": [
+      2026
+    ],
     "missing_ftn_seasons": [],
     "skipped_targets": [],
-    "notes": []
+    "notes": [
+      "participation is delayed for completed week 16.",
+      "Partial fallback: FTN-only features. Personnel and participation values were not imputed.",
+      "PARTIAL SNAPSHOT: participation is delayed. FTN-only features were used. Personnel and participation values were not imputed."
+    ]
   },
   "config": {
     "min_n": 20,
@@ -368,5 +411,7 @@
     "fdr_family": "scanned_teams"
   },
   "demo": false,
-  "demo_note": null
+  "demo_note": "Partial 2026 snapshot through week 16. Play-by-play and FTN charting are live; participation is pending. Personnel values were not imputed. The 2025 week-22 snapshot remains selectable.",
+  "partial": true,
+  "data_mode": "partial_ftn_only"
 }

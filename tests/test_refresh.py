@@ -9,6 +9,7 @@ import polars as pl
 
 from nfl_personnel_tell.cli import main
 from nfl_personnel_tell.config import ScanConfig
+from nfl_personnel_tell.refresh.coverage import dataset_coverage
 from nfl_personnel_tell.refresh.pipeline import RefreshRequest, run_refresh
 from tests.refresh_fixtures import SEASON, FixtureStore
 
@@ -28,6 +29,19 @@ def _request(tmp_path: Path, store: FixtureStore, **overrides: object) -> Refres
     repo = Path(payload["repo_root"])
     repo.mkdir(parents=True, exist_ok=True)
     return RefreshRequest(**payload)  # type: ignore[arg-type]
+
+
+def test_participation_coverage_reads_week_from_game_id() -> None:
+    frame = pl.DataFrame(
+        {
+            "nflverse_game_id": ["2026_16_BAL_CIN", "2026_15_NE_BUF"],
+            "play_id": [10, 11],
+        }
+    )
+    coverage = dataset_coverage("participation", frame, checksum="abc")
+    assert coverage.weeks == [15, 16]
+    assert coverage.max_week == 16
+    assert coverage.covers_week(16)
 
 
 def test_complete_weekly_update_promotes_scan_briefs_and_explorer(tmp_path: Path) -> None:

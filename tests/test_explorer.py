@@ -161,6 +161,24 @@ def test_cli_explorer_export_from_scan(
         assert "outcome" in cite
 
 
+def test_committed_default_snapshot_is_partial_2026_with_2025_selectable() -> None:
+    root = Path(__file__).resolve().parents[1] / "web" / "public" / "data"
+    manifest = json.loads((root / "manifest.json").read_text())
+    assert manifest["default_snapshot"].startswith("2026-")
+    assert manifest["partial"] is True
+    assert manifest["data_mode"] == "partial_ftn_only"
+    assert manifest["data_through_week"] == 16
+    labels = [item["label"] for item in manifest["snapshots"]]
+    assert any("2026" in label and "participation pending" in label for label in labels)
+    assert any(item["id"] == "2025-w22" for item in manifest["snapshots"])
+    ne_2026 = json.loads((root / "teams" / "NE.json").read_text())
+    assert ne_2026["snapshot_id"] == manifest["snapshot_id"]
+    assert all(not tell["cue"].startswith("player_") for tell in ne_2026["tells"])
+    ne_2025 = json.loads((root / "snapshots" / "2025-w22" / "teams" / "NE.json").read_text())
+    assert ne_2025["snapshot_id"] == "2025-w22"
+    assert any("Hollins" in tell["cue_plain"] for tell in ne_2025["tells"])
+
+
 def test_export_rejects_forbidden_markers(
     tmp_path: Path, demo_scan: tuple[object, ScanResult]
 ) -> None:

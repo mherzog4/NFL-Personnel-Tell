@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CitationTable } from "./components/CitationTable";
 import { RateChart } from "./components/RateChart";
 import { TellTable } from "./components/TellTable";
-import { downloadBlob, loadManifest, loadTeamChunk } from "./data";
+import { downloadBlob, loadManifest, loadSnapshotManifest, loadTeamChunk } from "./data";
 import { attributionNotice, citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
 import {
   activeTeam,
@@ -37,6 +37,7 @@ export function App() {
   const [filters, setFilters] = useState<ExplorerFilters>(() =>
     parseFilters(window.location.search),
   );
+  const [rootManifest, setRootManifest] = useState<ExplorerManifest | null>(null);
   const [manifest, setManifest] = useState<ExplorerManifest | null>(null);
   const [chunk, setChunk] = useState<TeamChunk | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,15 @@ export function App() {
   const [copied, setCopied] = useState(false);
 
   const teamToLoad = activeTeam(filters);
+  const selectedSnapshotId = filters.snapshot || rootManifest?.default_snapshot || "";
+  const selectedSnapshot = (rootManifest?.snapshots ?? []).find(
+    (item) => item.id === selectedSnapshotId,
+  );
+  const snapshotPath =
+    selectedSnapshot?.path ||
+    (selectedSnapshotId && selectedSnapshotId !== rootManifest?.default_snapshot
+      ? `snapshots/${selectedSnapshotId}`
+      : "");
 
   useEffect(() => {
     writeFilters(filters);
@@ -53,7 +63,10 @@ export function App() {
     let cancelled = false;
     loadManifest()
       .then((payload) => {
-        if (!cancelled) setManifest(payload);
+        if (!cancelled) {
+          setRootManifest(payload);
+          setManifest(payload);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load manifest");
@@ -64,6 +77,31 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (!rootManifest) return;
+    let cancelled = false;
+    const loader = snapshotPath ? loadSnapshotManifest(snapshotPath) : Promise.resolve(rootManifest);
+    loader
+      .then((payload) => {
+        if (!cancelled) {
+          setManifest({
+            ...payload,
+            snapshots: rootManifest.snapshots,
+            default_snapshot: rootManifest.default_snapshot,
+            seasons: rootManifest.seasons,
+          });
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load snapshot manifest");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rootManifest, snapshotPath]);
+
+  useEffect(() => {
     if (filters.mode === "opponent" && !filters.opponent) {
       setChunk(null);
       setLoading(false);
@@ -71,7 +109,7 @@ export function App() {
     }
     let cancelled = false;
     setLoading(true);
-    loadTeamChunk(teamToLoad)
+    loadTeamChunk(teamToLoad, snapshotPath)
       .then((payload) => {
         if (!cancelled) {
           setChunk(payload);
@@ -87,7 +125,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [teamToLoad, filters.mode, filters.opponent]);
+  }, [teamToLoad, filters.mode, filters.opponent, snapshotPath]);
 
   const visible = useMemo(() => {
     const rows = chunk?.tells ?? [];
@@ -157,6 +195,12 @@ export function App() {
         ) : null}
         {manifest?.demo ? (
           <p className="demo-banner">{manifest.demo_note}</p>
+        ) : manifest?.partial ? (
+          <p className="demo-banner">
+            Partial snapshot: play-by-play and FTN charting are live, participation is pending.
+            Personnel and player on/off tells are withheld until participation is published.
+            Values were not imputed.
+          </p>
         ) : (
           <p className="demo-banner">
             Live nflverse snapshot. Tells are data-verified from public play-by-play,
@@ -223,10 +267,10 @@ export function App() {
           <label>
             Snapshot
             <select
-              value={filters.snapshot || manifest?.default_snapshot || ""}
-              onChange={(event) => update({ snapshot: event.target.value })}
+              value={filters.snapshot || rootManifest?.default_snapshot || ""}
+              onChange={(event) => update({ snapshot: event.target.value, tell: "" })}
             >
-              {(manifest?.snapshots ?? []).map((snapshot) => (
+              {(rootManifest?.snapshots ?? []).map((snapshot) => (
                 <option key={snapshot.id} value={snapshot.id}>
                   {snapshot.label}
                 </option>

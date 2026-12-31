@@ -18,6 +18,7 @@ def evaluate_counts(
     league_n: int,
     league_strength: float,
     team_strength: float,
+    compute_ci: bool = True,
 ) -> dict[str, float]:
     league_baseline, team_baseline, cue = hierarchical_shrink(
         cue_k=k,
@@ -28,6 +29,7 @@ def evaluate_counts(
         league_n=league_n,
         league_strength=league_strength,
         team_strength=team_strength,
+        compute_ci=compute_ci,
     )
     # Two-sample exact test: both the cue rate and the complement rate are estimated.
     null_rate = (complement_k / complement_n) if complement_n else team_baseline
@@ -97,6 +99,7 @@ def evaluate_tell(
     testing_family: str,
     family_size: int,
     q_value: float = 1.0,
+    compute_ci: bool = True,
 ) -> Tell:
     stats = evaluate_counts(
         k=k,
@@ -107,6 +110,7 @@ def evaluate_tell(
         league_n=league_n,
         league_strength=league_strength,
         team_strength=team_strength,
+        compute_ci=compute_ci,
     )
     return Tell(
         team=team,

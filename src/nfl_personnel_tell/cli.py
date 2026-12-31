@@ -8,9 +8,13 @@ from pathlib import Path
 
 import polars as pl
 
+from nfl_personnel_tell.benchmark.audit import run_league_audit
+from nfl_personnel_tell.benchmark.hollins import resolve_hollins_gsis_id, run_hollins_benchmark
+from nfl_personnel_tell.benchmark.report import render_benchmark_report
 from nfl_personnel_tell.config import DEFAULT_CACHE_DIR, ScanConfig
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
-from nfl_personnel_tell.data.loader import NflverseLoader
+from nfl_personnel_tell.data.loader import NflverseLoader, load_season_bundle
+from nfl_personnel_tell.features.builder import build_feature_table
 from nfl_personnel_tell.scanner.export import export_scan
 from nfl_personnel_tell.scanner.scan import NFL_TEAMS, scan_features, scan_season
 
@@ -67,6 +71,34 @@ def build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check-boundary", help="Scan the repo for non-nflverse data artifacts")
     check.add_argument("--root", default=".")
+
+    bench = sub.add_parser(
+        "benchmark",
+        help="Reproduce the Mack Hollins benchmark and run the 32-team audit",
+    )
+    bench_sub = bench.add_subparsers(dest="benchmark_command", required=True)
+    hollins = bench_sub.add_parser(
+        "hollins",
+        help="Reproduce the 2025 Mack Hollins early-down 11-personnel pass tell",
+    )
+    hollins.add_argument("--season", type=int, default=2025)
+    hollins.add_argument("--cache-dir", default=str(DEFAULT_CACHE_DIR))
+    hollins.add_argument("--offline", action="store_true")
+    hollins.add_argument("--refresh", action="store_true")
+    hollins.add_argument(
+        "--from-features",
+        help="Use a local feature parquet instead of loading nflverse",
+    )
+    hollins.add_argument("--out", default="reports/hollins_benchmark.md")
+    hollins.add_argument("--json-out", help="Optional JSON sidecar path")
+    hollins.add_argument("--permutations", type=int, default=8)
+    hollins.add_argument("--planted", type=int, default=4)
+    hollins.add_argument("--seed", type=int, default=20251231)
+    hollins.add_argument("--skip-audit", action="store_true")
+    hollins.add_argument("--min-n", type=int, default=20)
+    hollins.add_argument("--min-games", type=int, default=3)
+    hollins.add_argument("--q-threshold", type=float, default=0.05)
+    hollins.add_argument("--min-lift", type=float, default=0.10)
     return parser
 
 
@@ -149,6 +181,97 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_benchmark_hollins(args: argparse.Namespace) -> int:
+    config = ScanConfig(
+        min_n=args.min_n,
+        min_games=args.min_games,
+        q_threshold=args.q_threshold,
+        min_lift=args.min_lift,
+    )
+    joined = None
+    rosters = None
+    players = None
+    if args.from_features:
+        features = pl.read_parquet(args.from_features)
+        if "season" in features.columns:
+            features = features.filter(pl.col("season") == args.season)
+        player_id = None
+        if "offense_names" in features.columns and "offense_player_ids" in features.columns:
+            for row in features.iter_rows(named=True):
+                names = row.get("offense_names") or []
+                ids = row.get("offense_player_ids") or []
+                for idx, name in enumerate(names):
+                    if str(name).strip().lower() == "mack hollins" and idx < len(ids):
+                        player_id = str(ids[idx])
+                        break
+                if player_id:
+                    break
+        if not player_id:
+            print("Could not resolve Mack Hollins from the feature table", file=sys.stderr)
+            return 2
+    else:
+        bundle, joined, _, _ = load_season_bundle(
+            args.season,
+            cache_dir=args.cache_dir,
+            offline=args.offline,
+            refresh=args.refresh,
+        )
+        features = build_feature_table(joined, rosters_weekly=bundle.get("rosters_weekly"))
+        players = bundle.get("players")
+        rosters = bundle.get("rosters_weekly")
+        player_id = resolve_hollins_gsis_id(players, rosters)
+
+    print("Scoring Hollins split and league-wide detector...", flush=True)
+    bench, scan_result = run_hollins_benchmark(
+        features,
+        player_id=player_id,
+        season=args.season,
+        joined=joined,
+        rosters_weekly=rosters,
+        config=config,
+        league_scan=True,
+    )
+    audit = None
+    if not args.skip_audit:
+        scan_result.rejected = []
+        print("Running 32-team null, planted, holdout, and sensitivity audit...", flush=True)
+        audit = run_league_audit(
+            features,
+            season=args.season,
+            config=config,
+            observed=scan_result,
+            player_id=player_id,
+            n_permutations=args.permutations,
+            n_planted=args.planted,
+            seed=args.seed,
+        )
+    report = render_benchmark_report(bench, audit)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report)
+    print(f"Wrote {out}")
+    print(
+        f"Hollins OFF primary: {bench.primary_off.k}/{bench.primary_off.n} "
+        f"({bench.primary_off.raw_rate:.1%}); ON: {bench.primary_on.k}/{bench.primary_on.n} "
+        f"({bench.primary_on.raw_rate:.1%})"
+    )
+    if bench.detector_off:
+        det = bench.detector_off
+        print(
+            f"Detector: n={det['n']} raw={det['raw_rate']:.1%} shrunk={det['shrunk_rate']:.1%} "
+            f"q={det['q_value']:.3g} rank={bench.detector_rank} surfaced={bench.surfaced}"
+        )
+    if args.json_out:
+        import json
+
+        payload = {"benchmark": bench.as_dict()}
+        if audit is not None:
+            payload["audit"] = audit.as_dict()
+        Path(args.json_out).write_text(json.dumps(payload, indent=2, default=str))
+        print(f"Wrote {args.json_out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -158,6 +281,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_scan(args)
     if args.command == "check-boundary":
         return _cmd_check(args)
+    if args.command == "benchmark" and args.benchmark_command == "hollins":
+        return _cmd_benchmark_hollins(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

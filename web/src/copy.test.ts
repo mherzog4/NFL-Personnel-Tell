@@ -34,9 +34,9 @@ function tell(partial: Partial<ExplorerTell> = {}): ExplorerTell {
     team_baseline: 0.362,
     league_baseline: 0.544,
     lift_vs_team: 0.396,
-    league_cue_rate: 0.772,
-    league_cue_lift: -0.014,
-    abs_league_cue_lift: 0.014,
+    league_cue_rate: 0.701,
+    league_cue_lift: 0.057,
+    abs_league_cue_lift: 0.057,
     structural_prior: true,
     default_visible: false,
     surprise_score: 0.01,
@@ -106,8 +106,63 @@ describe("plain-English tell copy", () => {
 
   it("writes a one-sentence takeaway with rates and the NFL average in that look", () => {
     expect(tellTakeaway(tell(), "New England Patriots")).toBe(
-      "When the New England Patriots show shotgun on early downs, they throw 75.8% of the time, vs. 77.2% NFL average from shotgun.",
+      "When the New England Patriots show shotgun on early downs, they throw 75.8% of the time, vs. 70.1% NFL average from shotgun.",
     );
+  });
+
+  it("phrases headlines and prep notes from the NFL surprise, not the team complement", () => {
+    const kcRun = tell({
+      id: "KC|2026|formation_UNDER CENTER|third_down|pass|low",
+      team: "KC",
+      cue: "formation_UNDER CENTER",
+      cue_plain: "under center",
+      situation: "third_down",
+      situation_plain: "3rd down",
+      direction: "low",
+      predicted_call: "run",
+      shrunk_rate: 0.528,
+      league_cue_rate: 0.241,
+    });
+    const ariPa = tell({
+      id: "ARI|2026|formation_UNDER CENTER|neutral|play_action|high",
+      team: "ARI",
+      cue: "formation_UNDER CENTER",
+      cue_plain: "under center",
+      situation: "neutral",
+      situation_plain: "neutral situations",
+      target: "play_action",
+      direction: "high",
+      predicted_call: "play-action",
+      shrunk_rate: 0.575,
+      league_cue_rate: 0.809,
+    });
+    const sfPa = tell({
+      id: "SF|2026|formation_UNDER CENTER|early_down|play_action|high",
+      team: "SF",
+      cue: "formation_UNDER CENTER",
+      cue_plain: "under center",
+      target: "play_action",
+      direction: "high",
+      predicted_call: "play-action",
+      shrunk_rate: 0.586,
+      league_cue_rate: 0.811,
+    });
+
+    expect(tellHeadline(kcRun)).toBe("Under center on 3rd down leans pass vs. the NFL");
+    expect(tellHeadline(ariPa)).toBe(
+      "Under center in neutral situations uses far less play-action than the NFL",
+    );
+    expect(tellHeadline(sfPa)).toBe(
+      "Under center on early downs uses far less play-action than the NFL",
+    );
+    expect(tellHeadline(kcRun)).not.toContain("points to a run");
+    expect(tellHeadline(ariPa)).not.toContain("points to play-action");
+    expect(coachingNote(kcRun, "Kansas City Chiefs")).toContain("leans pass vs. the NFL");
+    expect(coachingNote(kcRun, "Kansas City Chiefs")).not.toContain("tendency toward run");
+    expect(coachingNote(ariPa, "Arizona Cardinals")).toContain(
+      "uses far less play-action than the NFL",
+    );
+    expect(coachingNote(ariPa, "Arizona Cardinals")).not.toContain("tendency toward play-action");
   });
 
   it("aligns a low-direction takeaway with the predicted run rate", () => {
@@ -128,6 +183,20 @@ describe("plain-English tell copy", () => {
 describe("tell search", () => {
   it("matches plain-English headline and takeaway copy", () => {
     expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "points to a run")).toBe(true);
+    expect(
+      tellMatchesSearch(
+        tell({
+          cue_plain: "under center",
+          situation_plain: "3rd down",
+          direction: "low",
+          predicted_call: "run",
+          shrunk_rate: 0.528,
+          league_cue_rate: 0.241,
+        }),
+        "Kansas City Chiefs",
+        "leans pass vs. the NFL",
+      ),
+    ).toBe(true);
     expect(tellMatchesSearch(lowRunTell(), "New England Patriots", "they run 70.1%")).toBe(true);
     expect(
       tellTakeaway(

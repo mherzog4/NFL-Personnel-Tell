@@ -5,35 +5,34 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from nfl_personnel_tell.cards.colors import (
-    CI_FILL,
+    ACCENT,
+    ACCENT_SOFT,
+    CANVAS,
+    HAIRLINE,
     INK,
-    LEAGUE_MARK,
+    LEAGUE_BAR,
     MUTED,
     PANEL,
-    PAPER,
-    RAW,
-    RULE,
-    SHRUNK,
-    TEAM_MARK,
-    accessible_accent,
+    SECONDARY,
+    TEAM_BAR,
 )
 from nfl_personnel_tell.cards.fonts import load_font
 from nfl_personnel_tell.cards.language import (
     ATTRIBUTION_LINE,
     CREDIT_LINE,
+    card_eyebrow,
     citation_key,
-    coverage_label,
     film_note,
-    footer_stats,
     headline,
+    kpi_meta_line,
     pct,
-    sample_line,
-    team_full,
+    takeaway,
 )
 from nfl_personnel_tell.cards.models import FORMAT_SIZES, CardCitation, CardFormat, CardTell
 from nfl_personnel_tell.cards.select import display_citations
 
-MARGIN = 64
+MARGIN = 68
+HEADLINE_TRACKING = -0.6
 
 
 @dataclass
@@ -70,13 +69,20 @@ class CardScene:
         return "\n".join(box.text for box in self.texts)
 
 
-def _text_size(text: str, weight: str, size: int) -> tuple[float, float]:
+def _text_size(text: str, weight: str, size: int, tracking: float = 0.0) -> tuple[float, float]:
     font = load_font(weight, size)
-    bbox = font.getbbox(text)
-    return float(bbox[2] - bbox[0]), float(bbox[3] - bbox[1] + 4)
+    sample = text or " "
+    width = float(font.getlength(sample))
+    if tracking and text:
+        width += tracking * max(0, len(text) - 1)
+    ascent, descent = font.getmetrics()
+    height = float(ascent + descent)
+    return max(width, 0.0), height
 
 
-def wrap_text(text: str, weight: str, size: int, max_width: float) -> list[str]:
+def wrap_text(
+    text: str, weight: str, size: int, max_width: float, tracking: float = 0.0
+) -> list[str]:
     words = text.split()
     if not words:
         return [""]
@@ -84,24 +90,23 @@ def wrap_text(text: str, weight: str, size: int, max_width: float) -> list[str]:
     current = words[0]
     for word in words[1:]:
         trial = f"{current} {word}"
-        width, _ = _text_size(trial, weight, size)
+        width, _ = _text_size(trial, weight, size, tracking)
         if width <= max_width:
             current = trial
         else:
             lines.append(current)
             current = word
     lines.append(current)
-    # Break overlong tokens so a single name cannot run off the card.
     fitted: list[str] = []
     for line in lines:
-        width, _ = _text_size(line, weight, size)
+        width, _ = _text_size(line, weight, size, tracking)
         if width <= max_width:
             fitted.append(line)
             continue
         chunk = ""
         for char in line:
             trial = chunk + char
-            trial_w, _ = _text_size(trial, weight, size)
+            trial_w, _ = _text_size(trial, weight, size, tracking)
             if chunk and trial_w > max_width:
                 fitted.append(chunk)
                 chunk = char
@@ -123,8 +128,9 @@ def _add_text(
     weight: str,
     role: str,
     max_width: float | None = None,
+    tracking: float = 0.0,
 ) -> float:
-    width, height = _text_size(text, weight, size)
+    width, height = _text_size(text, weight, size, tracking)
     if max_width is not None:
         width = min(width, max_width)
     scene.texts.append(
@@ -142,6 +148,7 @@ def _add_text(
                 "size": size,
                 "fill": fill,
                 "weight": weight,
+                "tracking": tracking,
             },
         )
     )
@@ -152,21 +159,63 @@ def _fit_headline(
     text: str, max_width: float, max_lines: int, start_size: int
 ) -> tuple[int, list[str]]:
     size = start_size
-    while size >= 32:
-        lines = wrap_text(text, "bold", size, max_width)
+    while size >= 28:
+        lines = wrap_text(text, "bold", size, max_width, HEADLINE_TRACKING)
         if len(lines) <= max_lines and all(
-            _text_size(line, "bold", size)[0] <= max_width for line in lines
+            _text_size(line, "bold", size, HEADLINE_TRACKING)[0] <= max_width for line in lines
         ):
             return size, lines
         size -= 2
-    lines = wrap_text(text, "bold", 32, max_width)[:max_lines]
-    return 32, lines
+    lines = wrap_text(text, "bold", 28, max_width, HEADLINE_TRACKING)
+    if len(lines) > max_lines + 1:
+        lines = lines[: max_lines + 1]
+    return 28, lines
 
 
 def _clamp_rate(value: float | None) -> float | None:
     if value is None or value != value:
         return None
     return min(1.0, max(0.0, value))
+
+
+def _citation_label(cite: CardCitation) -> str:
+    label = citation_key(cite)
+    extras: list[str] = []
+    if cite.week is not None:
+        extras.append(f"W{cite.week}")
+    if cite.qtr is not None:
+        extras.append(f"Q{cite.qtr}")
+    if cite.down is not None and cite.ydstogo is not None:
+        extras.append(f"{cite.down}&{cite.ydstogo}")
+    if cite.kind == "counterexample":
+        extras.append("counterexample")
+    if extras:
+        label = f"{label}  ·  {' · '.join(extras)}"
+    return label
+
+
+def _footer_pieces(tell: CardTell, *, mixed_source: bool, max_width: float) -> list[str]:
+    pieces = wrap_text(ATTRIBUTION_LINE, "regular", 16, max_width)
+    if mixed_source:
+        pieces.extend(wrap_text(CREDIT_LINE, "medium", 16, max_width))
+    return pieces
+
+
+def _measure_citations(
+    citations: list[CardCitation], cite_size: int, max_width: float
+) -> tuple[list[list[str]], float]:
+    wrapped: list[list[str]] = []
+    line_h = _text_size("Ag", "mono", cite_size)[1]
+    if not citations:
+        wrapped.append(["No film citations available"])
+        return wrapped, 28 + 20 + line_h + 24
+    body = 0.0
+    for cite in citations:
+        lines = wrap_text(_citation_label(cite), "mono", cite_size, max_width)
+        wrapped.append(lines)
+        body += len(lines) * (line_h + 8)
+    panel_h = 22 + 18 + body + 18
+    return wrapped, panel_h
 
 
 def build_scene(
@@ -177,419 +226,438 @@ def build_scene(
 ) -> CardScene:
     width, height = FORMAT_SIZES[fmt]
     scene = CardScene(width=width, height=height, format=fmt)
-    accent = accessible_accent(tell.team)
     content_w = width - 2 * MARGIN
     portrait = fmt == "portrait"
     citations = display_citations(tell, max_support=4 if portrait else 3)
     scene.citations = citations
     scene.headline = headline(tell)
+    scene_takeaway = takeaway(tell)
 
-    scene.ops.append(DrawOp("rect", {"x": 0, "y": 0, "w": width, "h": height, "fill": PAPER}))
-    scene.ops.append(DrawOp("rect", {"x": 0, "y": 0, "w": width, "h": 18, "fill": accent}))
-    scene.ops.append(
-        DrawOp("rect", {"x": MARGIN, "y": 48, "w": content_w, "h": height - 96, "fill": PANEL})
-    )
+    scene.ops.append(DrawOp("rect", {"x": 0, "y": 0, "w": width, "h": height, "fill": CANVAS}))
 
-    y = 72.0
-    y = _add_text(
-        scene,
-        "PERSONNEL TELL",
-        MARGIN + 28,
-        y,
-        size=20,
-        fill=accent,
-        weight="bold",
-        role="kicker",
-    )
-    y += 10
-    y = _add_text(
-        scene,
-        team_full(tell.team).upper(),
-        MARGIN + 28,
-        y,
-        size=26,
-        fill=INK,
-        weight="bold",
-        role="team",
-    )
-    y += 8
-    y = _add_text(
-        scene,
-        coverage_label(tell),
-        MARGIN + 28,
-        y,
-        size=22,
-        fill=MUTED,
-        weight="medium",
-        role="coverage",
-    )
-    y += 24
+    cite_size = 22 if portrait else 20
+    cite_inner_w = content_w - 40
+    wrapped_cites, cite_block_h = _measure_citations(citations, cite_size, cite_inner_w)
+    footer_lines = _footer_pieces(tell, mixed_source=mixed_source, max_width=content_w)
+    footer_line_h = _text_size("Ag", "regular", 16)[1]
+    footer_h = 20 + len(footer_lines) * (footer_line_h + 6)
+    footer_top = height - MARGIN - footer_h
 
     head_size, head_lines = _fit_headline(
         scene.headline,
-        content_w - 56,
-        max_lines=5 if portrait else 4,
-        start_size=50 if portrait else 46,
+        content_w,
+        max_lines=2,
+        start_size=52 if portrait else 48,
     )
-    for line in head_lines:
+    head_line_h = _text_size("Ag", "bold", head_size, HEADLINE_TRACKING)[1]
+    headline_h = len(head_lines) * head_line_h + max(0, len(head_lines) - 1) * 6
+    takeaway_size = 22
+    takeaway_lines = wrap_text(scene_takeaway, "regular", takeaway_size, content_w)
+    if len(takeaway_lines) > 2:
+        takeaway_size = 20
+        takeaway_lines = wrap_text(scene_takeaway, "regular", takeaway_size, content_w)
+    takeaway_line_h = _text_size("Ag", "regular", takeaway_size)[1]
+    takeaway_h = len(takeaway_lines) * takeaway_line_h + max(0, len(takeaway_lines) - 1) * 6
+
+    eyebrow_h = _text_size("Ag", "medium", 18)[1]
+    kpi_h = (108 if portrait else 96) + 18 + _text_size("Ag", "medium", 22)[1] + 28
+    bar_row_h = 58 if portrait else 52
+    bars_h = 28 + 3 * bar_row_h
+    film_h = _text_size("Ag", "regular", 16)[1]
+
+    fixed = eyebrow_h + headline_h + 14 + takeaway_h + kpi_h + bars_h + cite_block_h + 16 + film_h
+    available = footer_top - 28 - MARGIN
+    leftover = max(0.0, available - fixed)
+    gap = leftover / 5.0
+    gap_eyebrow = 24 + gap * 0.6
+    gap_headline = 14
+    gap_takeaway = 28 + gap * 0.9
+    gap_kpi = 28 + gap * 1.0
+    gap_bars = 24 + gap * 1.0
+    gap_cites = 20 + gap * 0.8
+
+    y = float(MARGIN)
+    eyebrow = card_eyebrow(tell)
+    _add_text(
+        scene,
+        eyebrow,
+        MARGIN,
+        y,
+        size=18,
+        fill=SECONDARY,
+        weight="medium",
+        role="eyebrow",
+        max_width=content_w - 220,
+        tracking=0.8,
+    )
+    tag = "PERSONNEL TELL"
+    tag_w, _ = _text_size(tag, "medium", 16, 1.2)
+    _add_text(
+        scene,
+        tag,
+        width - MARGIN - tag_w,
+        y + 1,
+        size=16,
+        fill=MUTED,
+        weight="medium",
+        role="kicker",
+        tracking=1.2,
+    )
+    y += eyebrow_h + gap_eyebrow
+
+    for index, line in enumerate(head_lines):
         y = _add_text(
             scene,
             line,
-            MARGIN + 28,
+            MARGIN,
             y,
             size=head_size,
             fill=INK,
             weight="bold",
             role="headline",
-            max_width=content_w - 56,
+            max_width=content_w,
+            tracking=HEADLINE_TRACKING,
         )
-        y += 8
-    y += 18
+        if index < len(head_lines) - 1:
+            y += 6
+    y += gap_headline
+    for index, line in enumerate(takeaway_lines):
+        y = _add_text(
+            scene,
+            line,
+            MARGIN,
+            y,
+            size=takeaway_size,
+            fill=SECONDARY,
+            weight="regular",
+            role="takeaway",
+            max_width=content_w,
+        )
+        if index < len(takeaway_lines) - 1:
+            y += 6
+    y += gap_takeaway
 
-    # Comparison chart
-    chart_left = MARGIN + 48
-    chart_right = width - MARGIN - 48
-    chart_w = chart_right - chart_left
-    axis_y = y + (78 if portrait else 64)
+    # Hero KPI strip
+    raw_label = pct(tell.raw_rate)
+    shrunk_label = pct(tell.shrunk_rate)
+    hero_size = 92 if portrait else 84
+    _add_text(
+        scene,
+        raw_label,
+        MARGIN,
+        y,
+        size=hero_size,
+        fill=INK,
+        weight="bold",
+        role="kpi-raw",
+        tracking=-1.4,
+    )
+    raw_w, raw_h = _text_size(raw_label, "bold", hero_size, -1.4)
+    shrunk_size = 40 if portrait else 36
+    _shrunk_w, shrunk_h = _text_size(shrunk_label, "bold", shrunk_size, -0.6)
+    shrunk_x = MARGIN + raw_w + 36
+    shrunk_y = y + raw_h - shrunk_h
+    _add_text(
+        scene,
+        shrunk_label,
+        shrunk_x,
+        shrunk_y,
+        size=shrunk_size,
+        fill=ACCENT,
+        weight="bold",
+        role="kpi-shrunk",
+        tracking=-0.6,
+    )
+    _add_text(
+        scene,
+        "RAW",
+        MARGIN,
+        y + raw_h + 4,
+        size=15,
+        fill=MUTED,
+        weight="medium",
+        role="kpi-label",
+        tracking=1.1,
+    )
+    _add_text(
+        scene,
+        "SHRUNK",
+        shrunk_x,
+        y + raw_h + 4,
+        size=15,
+        fill=MUTED,
+        weight="medium",
+        role="kpi-label",
+        tracking=1.1,
+    )
+    meta = kpi_meta_line(tell)
+    meta_y = y + raw_h + 28
+    for line in wrap_text(meta, "medium", 22, content_w):
+        meta_y = _add_text(
+            scene,
+            line,
+            MARGIN,
+            meta_y,
+            size=22,
+            fill=SECONDARY,
+            weight="medium",
+            role="kpi-meta",
+            max_width=content_w,
+        )
+        meta_y += 4
+    y = meta_y + gap_kpi
+
     scene.ops.append(
         DrawOp(
-            "roundrect",
+            "line",
             {
-                "x": chart_left,
-                "y": axis_y - 10,
-                "w": chart_w,
-                "h": 20,
-                "fill": "#E7E0D2",
-                "radius": 10,
+                "x1": MARGIN,
+                "y1": y,
+                "x2": width - MARGIN,
+                "y2": y,
+                "fill": HAIRLINE,
+                "width": 1,
             },
         )
     )
-
-    def x_at(rate: float) -> float:
-        return chart_left + rate * chart_w
-
-    ci_low = _clamp_rate(tell.ci_low)
-    ci_high = _clamp_rate(tell.ci_high)
-    if ci_low is not None and ci_high is not None:
-        left = x_at(min(ci_low, ci_high))
-        right = x_at(max(ci_low, ci_high))
-        scene.ops.append(
-            DrawOp(
-                "roundrect",
-                {
-                    "x": left,
-                    "y": axis_y - 16,
-                    "w": max(8.0, right - left),
-                    "h": 32,
-                    "fill": CI_FILL,
-                    "radius": 8,
-                },
-            )
-        )
-        scene.ops.append(
-            DrawOp(
-                "line",
-                {
-                    "x1": left,
-                    "y1": axis_y - 22,
-                    "x2": left,
-                    "y2": axis_y + 22,
-                    "fill": SHRUNK,
-                    "width": 3,
-                },
-            )
-        )
-        scene.ops.append(
-            DrawOp(
-                "line",
-                {
-                    "x1": right,
-                    "y1": axis_y - 22,
-                    "x2": right,
-                    "y2": axis_y + 22,
-                    "fill": SHRUNK,
-                    "width": 3,
-                },
-            )
-        )
+    y += 24
 
     raw = _clamp_rate(tell.raw_rate)
     shrunk = _clamp_rate(tell.shrunk_rate)
     team_base = _clamp_rate(tell.team_baseline)
     league_base = _clamp_rate(tell.league_baseline)
-    if team_base is not None:
-        tx = x_at(team_base)
-        scene.ops.append(
-            DrawOp(
-                "line",
-                {
-                    "x1": tx,
-                    "y1": axis_y - 34,
-                    "x2": tx,
-                    "y2": axis_y + 34,
-                    "fill": TEAM_MARK,
-                    "width": 4,
-                },
-            )
-        )
-    if league_base is not None:
-        lx = x_at(league_base)
-        scene.ops.append(
-            DrawOp(
-                "rect",
-                {"x": lx - 8, "y": axis_y - 40, "w": 16, "h": 16, "fill": LEAGUE_MARK},
-            )
-        )
-    if raw is not None:
-        rx = x_at(raw)
-        scene.ops.append(DrawOp("circle", {"cx": rx, "cy": axis_y - 16, "r": 11, "fill": RAW}))
-    if shrunk is not None:
-        sx = x_at(shrunk)
-        scene.ops.append(
-            DrawOp(
-                "polygon",
-                {
-                    "points": [
-                        (sx, axis_y + 4),
-                        (sx + 12, axis_y + 18),
-                        (sx, axis_y + 32),
-                        (sx - 12, axis_y + 18),
-                    ],
-                    "fill": SHRUNK,
-                },
-            )
-        )
+    ci_low = _clamp_rate(tell.ci_low)
+    ci_high = _clamp_rate(tell.ci_high)
 
-    for tick in (0.0, 0.25, 0.5, 0.75, 1.0):
-        tx = x_at(tick)
-        label = f"{int(tick * 100)}"
-        lw, _ = _text_size(label, "medium", 18)
+    def _bar_row(
+        label: str,
+        value_text: str,
+        rate: float | None,
+        fill: str,
+        *,
+        show_ci: bool = False,
+        raw_rate: float | None = None,
+    ) -> None:
+        nonlocal y
         _add_text(
             scene,
             label,
-            tx - lw / 2,
-            axis_y + 50,
-            size=18,
-            fill=MUTED,
+            MARGIN,
+            y,
+            size=20,
+            fill=INK,
             weight="medium",
-            role="tick",
+            role="bar-label",
         )
-
-    y = axis_y + 92
-    legend = [
-        ("circle", f"Raw {pct(tell.raw_rate)}", RAW),
-        ("diamond", f"Shrunk {pct(tell.shrunk_rate)}", SHRUNK),
-        ("ci", f"95% CI {pct(tell.ci_low)}-{pct(tell.ci_high)}", SHRUNK),
-        (
-            "tick",
-            "Team baseline unavailable"
-            if team_base is None
-            else f"Team baseline {pct(tell.team_baseline)}",
-            TEAM_MARK,
-        ),
-        (
-            "square",
-            "League baseline unavailable"
-            if league_base is None
-            else f"League baseline {pct(tell.league_baseline)}",
-            LEAGUE_MARK,
-        ),
-    ]
-    legend_x = MARGIN + 28
-    legend_y = y
-    for kind, item, color in legend:
-        item_w, item_h = _text_size(item, "medium", 22)
-        needed = item_w + 28
-        if legend_x + needed > width - MARGIN - 28:
-            legend_x = MARGIN + 28
-            legend_y += item_h + 12
-        mark_y = legend_y + 8
-        if kind == "circle":
-            scene.ops.append(
-                DrawOp("circle", {"cx": legend_x + 8, "cy": mark_y, "r": 7, "fill": color})
+        value_w, _ = _text_size(value_text, "medium", 20)
+        _add_text(
+            scene,
+            value_text,
+            width - MARGIN - value_w,
+            y,
+            size=20,
+            fill=SECONDARY,
+            weight="medium",
+            role="bar-value",
+        )
+        y += 28
+        track_h = 14.0
+        scene.ops.append(
+            DrawOp(
+                "roundrect",
+                {
+                    "x": MARGIN,
+                    "y": y,
+                    "w": content_w,
+                    "h": track_h,
+                    "fill": PANEL,
+                    "radius": 7,
+                },
             )
-        elif kind == "diamond":
-            scene.ops.append(
-                DrawOp(
-                    "polygon",
-                    {
-                        "points": [
-                            (legend_x + 8, mark_y - 8),
-                            (legend_x + 16, mark_y),
-                            (legend_x + 8, mark_y + 8),
-                            (legend_x, mark_y),
-                        ],
-                        "fill": color,
-                    },
-                )
-            )
-        elif kind == "ci":
+        )
+        if show_ci and ci_low is not None and ci_high is not None:
+            left = MARGIN + min(ci_low, ci_high) * content_w
+            right = MARGIN + max(ci_low, ci_high) * content_w
             scene.ops.append(
                 DrawOp(
                     "roundrect",
                     {
-                        "x": legend_x,
-                        "y": mark_y - 5,
-                        "w": 18,
-                        "h": 10,
-                        "fill": CI_FILL,
-                        "radius": 4,
+                        "x": left,
+                        "y": y - 3,
+                        "w": max(6.0, right - left),
+                        "h": track_h + 6,
+                        "fill": ACCENT_SOFT,
+                        "radius": 6,
                     },
                 )
             )
-        elif kind == "tick":
+            for tick_x in (left, right):
+                scene.ops.append(
+                    DrawOp(
+                        "line",
+                        {
+                            "x1": tick_x,
+                            "y1": y - 6,
+                            "x2": tick_x,
+                            "y2": y + track_h + 6,
+                            "fill": ACCENT,
+                            "width": 2,
+                        },
+                    )
+                )
+        if rate is not None:
+            bar_w = max(8.0, rate * content_w)
+            scene.ops.append(
+                DrawOp(
+                    "roundrect",
+                    {
+                        "x": MARGIN,
+                        "y": y,
+                        "w": min(content_w, bar_w),
+                        "h": track_h,
+                        "fill": fill,
+                        "radius": 7,
+                    },
+                )
+            )
+        if raw_rate is not None:
+            rx = MARGIN + raw_rate * content_w
             scene.ops.append(
                 DrawOp(
                     "line",
                     {
-                        "x1": legend_x + 8,
-                        "y1": mark_y - 9,
-                        "x2": legend_x + 8,
-                        "y2": mark_y + 9,
-                        "fill": color,
-                        "width": 3,
+                        "x1": rx,
+                        "y1": y - 5,
+                        "x2": rx,
+                        "y2": y + track_h + 5,
+                        "fill": INK,
+                        "width": 2,
                     },
                 )
             )
-        else:
-            scene.ops.append(
-                DrawOp(
-                    "rect", {"x": legend_x + 1, "y": mark_y - 7, "w": 14, "h": 14, "fill": color}
-                )
-            )
-        _add_text(
-            scene,
-            item,
-            legend_x + 24,
-            legend_y,
-            size=22,
-            fill=INK,
-            weight="medium",
-            role="legend",
-        )
-        legend_x += needed + 18
-    y = legend_y + 48
+        y += bar_row_h - 28
 
+    focal_label = f"Shrunk {pct(tell.shrunk_rate)}"
+    focal_value = f"Raw {pct(tell.raw_rate)}"
+    _bar_row(focal_label, focal_value, shrunk, ACCENT, show_ci=True, raw_rate=raw)
+    team_label = (
+        "Team baseline unavailable"
+        if team_base is None
+        else f"Team baseline {pct(tell.team_baseline)}"
+    )
+    _bar_row(
+        team_label, pct(tell.team_baseline) if team_base is not None else "—", team_base, TEAM_BAR
+    )
+    league_label = (
+        "League baseline unavailable"
+        if league_base is None
+        else f"League baseline {pct(tell.league_baseline)}"
+    )
+    _bar_row(
+        league_label,
+        pct(tell.league_baseline) if league_base is not None else "—",
+        league_base,
+        LEAGUE_BAR,
+    )
+    y += gap_bars - 8
+
+    cite_kicker = "FIXTURE PLAY IDS" if tell.source == "fixture" else "FILM CITATIONS"
+    _add_text(
+        scene,
+        cite_kicker,
+        MARGIN,
+        y,
+        size=15,
+        fill=MUTED,
+        weight="medium",
+        role="cite-kicker",
+        tracking=1.2,
+    )
+    y += 26
+    panel_top = y
+    panel_h = cite_block_h - 26
     scene.ops.append(
         DrawOp(
-            "line",
+            "roundrect",
             {
-                "x1": MARGIN + 28,
-                "y1": y,
-                "x2": width - MARGIN - 28,
-                "y2": y,
-                "fill": RULE,
-                "width": 2,
+                "x": MARGIN,
+                "y": panel_top,
+                "w": content_w,
+                "h": panel_h,
+                "fill": PANEL,
+                "radius": 8,
             },
         )
     )
-    y += 24
-    y = _add_text(
-        scene,
-        sample_line(tell),
-        MARGIN + 28,
-        y,
-        size=26,
-        fill=INK,
-        weight="bold",
-        role="sample",
-    )
-    y += 18
-    y = _add_text(
-        scene,
-        "FIXTURE PLAY IDS" if tell.source == "fixture" else "FILM CITATIONS",
-        MARGIN + 28,
-        y,
-        size=18,
-        fill=accent,
-        weight="bold",
-        role="cite-kicker",
-    )
-    y += 12
-    cite_size = 24 if portrait else 22
+    cy = panel_top + 18
     if not citations:
-        y = _add_text(
+        _add_text(
             scene,
             "No film citations available",
-            MARGIN + 28,
-            y,
+            MARGIN + 20,
+            cy,
             size=cite_size,
             fill=MUTED,
-            weight="medium",
+            weight="mono",
             role="citation",
         )
-    for cite in citations:
-        label = citation_key(cite)
-        extras: list[str] = []
-        if cite.week is not None:
-            extras.append(f"W{cite.week}")
-        if cite.qtr is not None:
-            extras.append(f"Q{cite.qtr}")
-        if cite.down is not None and cite.ydstogo is not None:
-            extras.append(f"{cite.down}&{cite.ydstogo}")
-        if cite.kind == "counterexample":
-            extras.append("counterexample")
-        if extras:
-            label = f"{label}  ·  {' · '.join(extras)}"
-        lines = wrap_text(label, "medium", cite_size, content_w - 56)
+        cy += _text_size("Ag", "mono", cite_size)[1] + 8
+    for lines in wrapped_cites if citations else []:
         for line in lines:
-            y = _add_text(
+            cy = _add_text(
                 scene,
                 line,
-                MARGIN + 28,
-                y,
+                MARGIN + 20,
+                cy,
                 size=cite_size,
                 fill=INK,
-                weight="medium",
+                weight="mono",
                 role="citation",
-                max_width=content_w - 56,
+                max_width=cite_inner_w,
             )
-            y += 6
-        y += 4
+            cy += 8
+    y = panel_top + panel_h + gap_cites
+    film_y = min(y, footer_top - 18 - film_h)
+    _add_text(
+        scene,
+        film_note(tell),
+        MARGIN,
+        film_y,
+        size=16,
+        fill=MUTED,
+        weight="regular",
+        role="film-note",
+        max_width=content_w,
+    )
 
-    footer_top = height - (168 if portrait else 150)
-    if y > footer_top - 16:
-        # Keep footer clear even if citations ran long.
-        footer_top = min(height - 132, y + 20)
     scene.ops.append(
         DrawOp(
             "line",
             {
-                "x1": MARGIN + 28,
+                "x1": MARGIN,
                 "y1": footer_top,
-                "x2": width - MARGIN - 28,
+                "x2": width - MARGIN,
                 "y2": footer_top,
-                "fill": RULE,
-                "width": 2,
+                "fill": HAIRLINE,
+                "width": 1,
             },
         )
     )
     fy = footer_top + 16
-    footer_lines = [
-        footer_stats(tell),
-        film_note(tell),
-        ATTRIBUTION_LINE,
-    ]
-    if mixed_source:
-        footer_lines.append(CREDIT_LINE)
     for line in footer_lines:
-        wrapped = wrap_text(line, "regular", 18, content_w - 56)
-        for piece in wrapped:
-            fy = _add_text(
-                scene,
-                piece,
-                MARGIN + 28,
-                fy,
-                size=18,
-                fill=MUTED,
-                weight="regular",
-                role="footer",
-                max_width=content_w - 56,
-            )
-            fy += 4
-
-    # Header accent chip so team color is present without flooding the card.
-    scene.ops.append(DrawOp("rect", {"x": 0, "y": 0, "w": width, "h": 18, "fill": accent}))
+        weight = "medium" if mixed_source and line == CREDIT_LINE else "regular"
+        fy = _add_text(
+            scene,
+            line,
+            MARGIN,
+            fy,
+            size=16,
+            fill=MUTED,
+            weight=weight,
+            role="footer",
+            max_width=content_w,
+        )
+        fy += 6
     return scene
 
 

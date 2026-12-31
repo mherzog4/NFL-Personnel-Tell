@@ -3,11 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NFL Personnel Tell Explorer | Matt Herzog</title>
     <meta
       name="description"
-      content="Spot what NFL offenses give away before the snap — filtered for real tendencies and backed by exact film citations."
+      content="Public NFL personnel, formation, and motion tell explorer by Matt Herzog. Validated pre-snap tendencies for all 32 clubs, with original FDR q-values and film citations from nflverse data."
     />
-    <title>NFL Personnel Tell Explorer</title>
+    <meta name="author" content="Matt Herzog" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://mattherzog.xyz/nfl/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Matt Herzog" />
+    <meta property="og:title" content="NFL Personnel Tell Explorer" />
+    <meta
+      property="og:description"
+      content="Public NFL personnel, formation, and motion tell explorer. Validated pre-snap tendencies for all 32 clubs, with film citations from nflverse data."
+    />
+    <meta property="og:url" content="https://mattherzog.xyz/nfl/" />
+    <meta
+      property="og:image"
+      content="https://mattherzog.xyz/og?title=NFL%20Personnel%20Tell%20Explorer"
+    />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NFL Personnel Tell Explorer" />
+    <meta
+      name="twitter:description"
+      content="Public NFL personnel, formation, and motion tell explorer. Validated pre-snap tendencies for all 32 clubs, with film citations from nflverse data."
+    />
+    <meta name="twitter:url" content="https://mattherzog.xyz/nfl/" />
+    <meta
+      name="twitter:image"
+      content="https://mattherzog.xyz/og?title=NFL%20Personnel%20Tell%20Explorer"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "@id": "https://mattherzog.xyz/nfl/#app",
+            "name": "NFL Personnel Tell Explorer",
+            "url": "https://mattherzog.xyz/nfl/",
+            "description": "Public explorer of validated NFL personnel, formation, and motion tells for self-scout and opponent prep.",
+            "applicationCategory": "SportsApplication",
+            "operatingSystem": "Any",
+            "browserRequirements": "Requires JavaScript",
+            "isAccessibleForFree": true,
+            "author": {
+              "@type": "Person",
+              "name": "Matt Herzog",
+              "url": "https://mattherzog.xyz/"
+            },
+            "creator": {
+              "@type": "Person",
+              "name": "Matt Herzog",
+              "url": "https://mattherzog.xyz/"
+            },
+            "publisher": {
+              "@type": "Person",
+              "name": "Matt Herzog",
+              "url": "https://mattherzog.xyz/"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "license": "https://opensource.org/licenses/MIT"
+          },
+          {
+            "@type": "Dataset",
+            "@id": "https://mattherzog.xyz/nfl/#dataset",
+            "name": "NFL Personnel Tell Snapshot",
+            "url": "https://mattherzog.xyz/nfl/",
+            "description": "Derived nflverse tell snapshot with sample sizes, shrunk rates, original Benjamini-Hochberg q-values, and game_id plus play_id film citations. Tables were joined, filtered, aggregated, and scored by NFL-Personnel-Tell.",
+            "creator": {
+              "@type": "Person",
+              "name": "Matt Herzog",
+              "url": "https://mattherzog.xyz/"
+            },
+            "publisher": {
+              "@type": "Person",
+              "name": "Matt Herzog",
+              "url": "https://mattherzog.xyz/"
+            },
+            "isBasedOn": "https://github.com/nflverse/nflverse-data",
+            "creditText": "Play-by-play, participation, FTN charting, players, weekly rosters, schedules, and snap counts from nflverse. FTN charting and 2023+ participation © FTN Data via nflverse, licensed CC-BY-SA 4.0. Participation 2016-2022 © NFL Next Gen Stats via nflverse. Snap counts © Pro Football Reference via nflverse. Derived tell tables modified by NFL-Personnel-Tell.",
+            "license": [
+              "https://creativecommons.org/licenses/by/4.0/",
+              "https://creativecommons.org/licenses/by-sa/4.0/"
+            ],
+            "isAccessibleForFree": true,
+            "includedInDataCatalog": {
+              "@type": "DataCatalog",
+              "name": "nflverse",
+              "url": "https://github.com/nflverse/nflverse-data"
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

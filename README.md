@@ -101,9 +101,14 @@ npm install
 npm run dev
 ```
 
-The explorer loads `manifest.json` first, then one `teams/{TEAM}.json` chunk.
-Filters persist in the URL. Displayed `q`-values are the original full-scan FDR
-values; changing filters never recomputes FDR.
+The production explorer is built for `https://mattherzog.xyz/nfl/`. Vite uses
+`base: process.env.VITE_BASE_PATH ?? "/nfl/"`, so `npm run dev` and
+`npm run preview` serve the app at `/nfl/` unless `VITE_BASE_PATH` is set.
+Data fetches resolve `data/manifest.json` and `data/teams/{TEAM}.json` against
+`import.meta.env.BASE_URL`. The explorer loads `manifest.json` first, then one
+`teams/{TEAM}.json` chunk. Filters persist in the URL on both `/nfl` and
+`/nfl/`. Displayed `q`-values are the original full-scan FDR values; changing
+filters never recomputes FDR.
 
 Render a publication-grade X/Twitter card for one validated tell. The command
 writes a PNG, optional SVG, `*.alt.txt`, and a draft `*.caption.txt`. It never

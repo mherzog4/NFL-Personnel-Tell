@@ -1,9 +1,34 @@
 import type { ExplorerManifest, TeamChunk } from "./types";
 
-const DATA_ROOT = `${import.meta.env.BASE_URL}data`;
+export function explorerBaseUrl(base = import.meta.env.BASE_URL): string {
+  if (!base) return "/";
+  return base.endsWith("/") ? base : `${base}/`;
+}
+
+export function explorerDataUrl(path: string, base = import.meta.env.BASE_URL): string {
+  const clean = path.replace(/^\/+/, "");
+  return `${explorerBaseUrl(base)}data/${clean}`;
+}
+
+export function manifestUrl(base = import.meta.env.BASE_URL): string {
+  return explorerDataUrl("manifest.json", base);
+}
+
+export function snapshotManifestUrl(path: string, base = import.meta.env.BASE_URL): string {
+  return explorerDataUrl(`${path.replace(/\/$/, "")}/manifest.json`, base);
+}
+
+export function teamChunkUrl(
+  team: string,
+  snapshotPath = "",
+  base = import.meta.env.BASE_URL,
+): string {
+  const prefix = snapshotPath ? `${snapshotPath.replace(/\/$/, "")}/` : "";
+  return explorerDataUrl(`${prefix}teams/${team}.json`, base);
+}
 
 export async function loadManifest(): Promise<ExplorerManifest> {
-  const response = await fetch(`${DATA_ROOT}/manifest.json`);
+  const response = await fetch(manifestUrl());
   if (!response.ok) {
     throw new Error(`Could not load explorer manifest (${response.status})`);
   }
@@ -11,7 +36,7 @@ export async function loadManifest(): Promise<ExplorerManifest> {
 }
 
 export async function loadSnapshotManifest(path: string): Promise<ExplorerManifest> {
-  const response = await fetch(`${DATA_ROOT}/${path.replace(/\/$/, "")}/manifest.json`);
+  const response = await fetch(snapshotManifestUrl(path));
   if (!response.ok) {
     throw new Error(`Could not load snapshot manifest (${response.status})`);
   }
@@ -19,8 +44,7 @@ export async function loadSnapshotManifest(path: string): Promise<ExplorerManife
 }
 
 export async function loadTeamChunk(team: string, snapshotPath = ""): Promise<TeamChunk> {
-  const prefix = snapshotPath ? `${snapshotPath.replace(/\/$/, "")}/` : "";
-  const response = await fetch(`${DATA_ROOT}/${prefix}teams/${team}.json`);
+  const response = await fetch(teamChunkUrl(team, snapshotPath));
   if (!response.ok) {
     throw new Error(`Could not load ${team} tells (${response.status})`);
   }

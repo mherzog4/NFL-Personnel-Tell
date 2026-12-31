@@ -498,6 +498,18 @@ def test_self_scout_blitz_advice_is_defensive() -> None:
     assert "hot answer" not in note
 
 
+def test_under_center_play_action_prep_avoids_duplicate_same() -> None:
+    unknown = make_tell(target="play_action", cue="formation_UNDER CENTER", direction="high")
+    unknown_note = self_scout_suggestion(unknown)
+    assert "the same the same" not in unknown_note
+    assert "show the same personnel package without" in unknown_note
+
+    known = make_tell(target="play_action", cue="personnel_11", direction="high")
+    known_note = self_scout_suggestion(known)
+    assert "show the same 11 personnel look without" in known_note
+    assert "the same the same" not in known_note
+
+
 def test_prior_scan_does_not_mark_unscanned_opponent_new() -> None:
     current = _scan_result([make_tell(team="BUF", cue="personnel_11")])
     prior = ScanResult(tells=[], family_size=10, testing_family="teams:NE")

@@ -1,4 +1,5 @@
 import { formatPct } from "../filters";
+import { displayRates } from "../rates";
 import type { ExplorerTell } from "../types";
 
 interface Props {
@@ -7,19 +8,20 @@ interface Props {
 }
 
 export function RateChart({ tell, compact = false }: Props) {
-  const focal = clamp(tell.shrunk_rate);
-  const team = clamp(tell.team_baseline);
-  const league = clamp(tell.league_baseline);
-  const raw = clamp(tell.raw_rate);
-  const ciLow = clamp(tell.ci_low);
-  const ciHigh = clamp(tell.ci_high);
+  const rates = displayRates(tell);
+  const focal = clamp(rates.shrunk_rate);
+  const team = clamp(rates.team_baseline);
+  const league = clamp(rates.league_baseline);
+  const raw = clamp(rates.raw_rate);
+  const ciLow = clamp(rates.ci_low);
+  const ciHigh = clamp(rates.ci_high);
 
   if (compact) {
     return (
       <div
         className="compare-bar"
         role="img"
-        aria-label={`Shrunk rate ${formatPct(tell.shrunk_rate)} versus team baseline ${formatPct(tell.team_baseline)}`}
+        aria-label={`Shrunk rate ${formatPct(rates.shrunk_rate)} versus team baseline ${formatPct(rates.team_baseline)}`}
       >
         <span className="compare-fill" style={{ width: `${focal * 100}%` }} />
         <span className="compare-marker" style={{ left: `${team * 100}%` }} />
@@ -40,7 +42,7 @@ export function RateChart({ tell, compact = false }: Props) {
           />
         </div>
         <span className="bar-value">
-          {formatPct(tell.ci_low)}–{formatPct(tell.ci_high)}
+          {formatPct(rates.ci_low)}–{formatPct(rates.ci_high)}
         </span>
       </div>
       <BarRow label="Team" value={team} tone="baseline" />

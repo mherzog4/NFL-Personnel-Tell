@@ -28,6 +28,7 @@ data/cache/
 out/
 outputs/
 briefs/
+/cards/
 
 # Web explorer
 web/node_modules/
@@ -37,9 +38,16 @@ web/.vite/
 
 # Private / non-nflverse work — never commit
 private/
+local-private/
 **/fantasy_points*
 **/*FantasyPoints*
 **/*fantasypoints*
+**/*fantasy-points*
+**/*FantasyPts*
+**/*.fpd
+**/*.fpd.*
+**/private-note*
+**/*mixed-source*
 
 # OS / editor
 .DS_Store

@@ -13,6 +13,16 @@ from nfl_personnel_tell.benchmark.audit import run_league_audit
 from nfl_personnel_tell.benchmark.hollins import resolve_hollins_gsis_id, run_hollins_benchmark
 from nfl_personnel_tell.benchmark.report import render_benchmark_report
 from nfl_personnel_tell.brief.matchup import MatchupError, resolve_opponent
+from nfl_personnel_tell.cards.credit import MixedSourceCreditError, load_private_note
+from nfl_personnel_tell.cards.export import generate_cards
+from nfl_personnel_tell.cards.load import (
+    CardInputError,
+    load_explorer_snapshot,
+    load_from_features,
+    load_offline_fixture,
+    load_scan_json,
+)
+from nfl_personnel_tell.cards.select import CardRefused, CardSelectionError, select_tell
 from nfl_personnel_tell.config import DEFAULT_CACHE_DIR, ScanConfig
 from nfl_personnel_tell.data.boundary import scan_repo_boundary
 from nfl_personnel_tell.data.cache import CacheMissError
@@ -172,6 +182,49 @@ def build_parser() -> argparse.ArgumentParser:
         "--demo",
         action="store_true",
         help="Scan the built-in 32-team fixture, including the Mack Hollins Patriots tell",
+    )
+
+    card = sub.add_parser(
+        "card",
+        help="Render a publication-grade X/Twitter card for one validated tell",
+    )
+    card.add_argument("--from-scan", help="ScanResult JSON, tell list, or explorer team chunk")
+    card.add_argument(
+        "--from-explorer",
+        help="Explorer snapshot directory or team chunk JSON",
+    )
+    card.add_argument("--from-features", help="Local feature parquet; scans then cards a tell")
+    card.add_argument("--offline", action="store_true", help="Use the built-in Hollins fixture")
+    card.add_argument("--season", type=int, help="Season filter for --from-features")
+    card.add_argument("--weeks", help="Week window for --from-features, e.g. 1-18")
+    card.add_argument("--team", help="Team abbreviation, e.g. NE")
+    card.add_argument(
+        "--tell",
+        help="Tell id, cue substring, or surfaced-tell index (default: strongest validated tell)",
+    )
+    card.add_argument(
+        "--format",
+        choices=["square", "portrait", "both"],
+        default="both",
+        help="square=1200x1200, portrait=1200x1500, or both",
+    )
+    card.add_argument("--svg", action="store_true", help="Also write SVG alongside each PNG")
+    card.add_argument("--out-dir", default="cards")
+    card.add_argument("--q-threshold", type=float, default=0.05)
+    card.add_argument("--min-n", type=int, default=20)
+    card.add_argument("--min-games", type=int, default=3)
+    card.add_argument("--min-lift", type=float, default=0.10)
+    card.add_argument(
+        "--private-note",
+        help=(
+            "Local-only mixed-source note. Requires the exact credit "
+            "'per @FantasyPtsData'. Never publishes."
+        ),
+    )
+    card.add_argument(
+        "--list",
+        action="store_true",
+        help="List cardable tells for the selected input and exit",
     )
     return parser
 
@@ -618,6 +671,91 @@ def _cmd_explorer_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_card(args: argparse.Namespace) -> int:
+    config = ScanConfig(
+        min_n=args.min_n,
+        min_games=args.min_games,
+        q_threshold=args.q_threshold,
+        min_lift=args.min_lift,
+    )
+    sources = [
+        bool(args.from_scan),
+        bool(args.from_explorer),
+        bool(args.from_features),
+        bool(args.offline),
+    ]
+    if sum(sources) != 1:
+        print(
+            "Provide exactly one of --from-scan, --from-explorer, --from-features, or --offline",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        if args.from_scan:
+            tells = load_scan_json(Path(args.from_scan))
+        elif args.from_explorer:
+            tells = load_explorer_snapshot(Path(args.from_explorer), team=args.team)
+        elif args.from_features:
+            tells = load_from_features(
+                Path(args.from_features),
+                team=args.team,
+                season=args.season,
+                weeks=_parse_weeks(args.weeks),
+                config=config,
+            )
+        else:
+            tells = load_offline_fixture(team=args.team, config=config)
+    except (CardInputError, OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+    if args.team:
+        tells = [tell for tell in tells if tell.team.upper() == args.team.upper()]
+    if args.list:
+        cardable = [
+            tell
+            for tell in tells
+            if tell.surfaced and tell.q_value <= args.q_threshold and tell.citations
+        ]
+        if not cardable:
+            print("No validated tells available for cards")
+            return 1
+        for index, tell in enumerate(cardable):
+            print(f"{index}\t{tell.id}\tq={tell.q_value:.3g}\tn={tell.n}")
+        return 0
+
+    try:
+        tell = select_tell(
+            tells,
+            team=args.team,
+            query=args.tell,
+            q_threshold=args.q_threshold,
+        )
+        private_note = load_private_note(args.private_note) if args.private_note else None
+        formats = ["square", "portrait"] if args.format == "both" else [args.format]
+        written = generate_cards(
+            tell,
+            args.out_dir,
+            formats=formats,  # type: ignore[arg-type]
+            svg=args.svg,
+            q_threshold=args.q_threshold,
+            mixed_source=private_note is not None,
+            private_note=private_note,
+        )
+    except (CardRefused, CardSelectionError, MixedSourceCreditError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    print(f"Carded {tell.id}")
+    print("Draft only: caption and alt text were written; nothing was published.")
+    for kind, path in written.items():
+        print(f"{kind}: {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -633,6 +771,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_brief(args)
     if args.command == "explorer-export":
         return _cmd_explorer_export(args)
+    if args.command == "card":
+        return _cmd_card(args)
     parser.error(f"Unknown command {args.command}")
     return 2
 

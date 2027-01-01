@@ -151,6 +151,33 @@ describe("selection and situation filters", () => {
 });
 
 describe("url state", () => {
+  it("omits default filters so the canonical explorer URL stays clean", () => {
+    expect(serializeFilters(DEFAULT_FILTERS)).toBe("");
+    expect(explorerHistoryUrl("/nfl-personnel-tells/", DEFAULT_FILTERS)).toBe(
+      "/nfl-personnel-tells/",
+    );
+  });
+
+  it("serializes and round-trips non-default min_n and max_q", () => {
+    const original = { ...DEFAULT_FILTERS, min_n: 30, max_q: 0.01 };
+    const query = serializeFilters(original);
+    expect(query).toContain("min_n=30");
+    expect(query).toContain("max_q=0.01");
+    const parsed = parseFilters(query);
+    expect(parsed.min_n).toBe(30);
+    expect(parsed.max_q).toBe(0.01);
+
+    const minOnly = serializeFilters({ ...DEFAULT_FILTERS, min_n: 40 });
+    expect(minOnly).toBe("?min_n=40");
+    expect(parseFilters(minOnly).min_n).toBe(40);
+    expect(parseFilters(minOnly).max_q).toBe(DEFAULT_FILTERS.max_q);
+
+    const maxOnly = serializeFilters({ ...DEFAULT_FILTERS, max_q: 0.1 });
+    expect(maxOnly).toBe("?max_q=0.1");
+    expect(parseFilters(maxOnly).max_q).toBe(0.1);
+    expect(parseFilters(maxOnly).min_n).toBe(DEFAULT_FILTERS.min_n);
+  });
+
   it("round-trips team, opponent, mode, and filters", () => {
     const original = {
       ...DEFAULT_FILTERS,

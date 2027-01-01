@@ -79,6 +79,8 @@ export function serializeFilters(filters: ExplorerFilters): string {
     if (key === "mode" && value === DEFAULT_FILTERS.mode) continue;
     if (key === "sort" && value === DEFAULT_FILTERS.sort) continue;
     if (key === "dir" && value === DEFAULT_FILTERS.dir) continue;
+    if (key === "min_n" && filters.min_n === DEFAULT_FILTERS.min_n) continue;
+    if (key === "max_q" && filters.max_q === DEFAULT_FILTERS.max_q) continue;
     if (key === "team" && (filters.mode === "league" || value === DEFAULT_FILTERS.team)) {
       if (filters.mode !== "self" && filters.mode !== "opponent") continue;
     }

@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: If you use NFL-Personnel-Tell, please cite it as below.
+type: software
+title: "NFL-Personnel-Tell: NFL self-scout and opponent personnel tell detector"
+abstract: >-
+  Open-source NFL self-scout and opponent tendency analytics from public
+  nflverse data. Detects personnel, formation, and motion tells with
+  hierarchical empirical-Bayes shrinkage, Benjamini-Hochberg FDR control,
+  league-in-cue surprise ranking, and game_id plus play_id film citations.
+authors:
+  - family-names: Herzog
+    given-names: Matt
+    alias: mherzog4
+version: 0.1.0
+date-released: "2026-12-31"
+license: MIT
+repository-code: https://github.com/mherzog4/NFL-Personnel-Tell
+url: https://mattherzog.xyz/nfl-personnel-tells/
+keywords:
+  - nfl
+  - nflverse
+  - football analytics
+  - personnel tell
+  - self-scout
+  - opponent tendency
+  - empirical Bayes
+  - Benjamini-Hochberg

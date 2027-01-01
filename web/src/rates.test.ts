@@ -28,6 +28,12 @@ function tell(partial: Partial<ExplorerTell> = {}): ExplorerTell {
     team_baseline: 0.7039876060763701,
     league_baseline: 0.5443502177400871,
     lift_vs_team: -0.40473260358001156,
+    league_cue_rate: 0.316,
+    league_cue_lift: -0.0167,
+    abs_league_cue_lift: 0.0167,
+    structural_prior: true,
+    default_visible: false,
+    surprise_score: 0.02,
     p_value: 1e-30,
     q_value: 1e-28,
     complement_n: 200,
@@ -53,6 +59,7 @@ describe("displayRates", () => {
       team_baseline: 0.362,
       league_baseline: 0.544,
       lift_vs_team: 0.396,
+      league_cue_rate: 0.772,
     });
     expect(displayRates(high)).toEqual({
       raw_rate: 0.764,
@@ -61,7 +68,9 @@ describe("displayRates", () => {
       ci_high: 0.801,
       team_baseline: 0.362,
       league_baseline: 0.544,
+      league_cue_rate: 0.772,
       lift_vs_team: 0.396,
+      league_cue_lift: 0.758 - 0.772,
     });
   });
 
@@ -74,7 +83,9 @@ describe("displayRates", () => {
     expect(rates.ci_low).toBeLessThan(rates.ci_high);
     expect(rates.team_baseline).toBeCloseTo(1 - 0.7039876060763701, 12);
     expect(rates.league_baseline).toBeCloseTo(1 - 0.5443502177400871, 12);
+    expect(rates.league_cue_rate).toBeCloseTo(1 - 0.316, 12);
     expect(rates.lift_vs_team).toBeCloseTo(rates.shrunk_rate - rates.team_baseline, 12);
+    expect(rates.league_cue_lift).toBeCloseTo(rates.shrunk_rate - rates.league_cue_rate, 12);
     expect(rates.shrunk_rate).toBeGreaterThan(0.7);
     expect(rates.shrunk_rate).toBeLessThan(0.702);
   });

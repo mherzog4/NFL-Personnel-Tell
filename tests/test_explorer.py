@@ -82,6 +82,18 @@ def test_exporter_schema_chunks_and_attribution(
     assert "modified" in manifest.attribution.modifications.lower()
     assert manifest.attribution.repo_url.endswith("NFL-Personnel-Tell")
     assert manifest.data_through_week is not None
+    assert manifest.top_league_tells
+    assert all(tell.default_visible for tell in manifest.top_league_tells)
+    assert all(tell.citations == [] for tell in manifest.top_league_tells)
+    obvious = [
+        tell
+        for tell in manifest.top_league_tells
+        if tell.cue in {"formation_EMPTY", "formation_SHOTGUN"}
+        and tell.target == "pass"
+        and tell.direction == "high"
+        and tell.abs_league_cue_lift < 0.12
+    ]
+    assert obvious == []
 
     surfaced = {(tell.team, tell.cue, tell.situation, tell.target): tell for tell in result.tells}
     hollins_found = False
@@ -174,9 +186,26 @@ def test_committed_default_snapshot_is_partial_2026_with_2025_selectable() -> No
     ne_2026 = json.loads((root / "teams" / "NE.json").read_text())
     assert ne_2026["snapshot_id"] == manifest["snapshot_id"]
     assert all(not tell["cue"].startswith("player_") for tell in ne_2026["tells"])
+    assert manifest.get("top_league_tells")
+    default_2026 = [
+        tell for tell in manifest["top_league_tells"] if tell.get("default_visible", True)
+    ]
+    assert default_2026
+    assert all(
+        not (
+            tell["cue"] in {"formation_EMPTY", "formation_SHOTGUN"}
+            and tell["target"] == "pass"
+            and tell["direction"] == "high"
+            and tell.get("abs_league_cue_lift", 0) < 0.12
+        )
+        for tell in default_2026
+    )
     ne_2025 = json.loads((root / "snapshots" / "2025-w22" / "teams" / "NE.json").read_text())
     assert ne_2025["snapshot_id"] == "2025-w22"
     assert any("Hollins" in tell["cue_plain"] for tell in ne_2025["tells"])
+    visible_2025 = [tell for tell in ne_2025["tells"] if tell.get("default_visible", True)]
+    assert visible_2025
+    assert "Hollins" in visible_2025[0]["cue_plain"]
 
 
 def test_export_rejects_forbidden_markers(

@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { CitationTable } from "./components/CitationTable";
-import { RateChart } from "./components/RateChart";
+import { TellAnalysis } from "./components/TellAnalysis";
 import { TellList } from "./components/TellList";
 import {
-  coachingNote,
+  snapshotNote,
   snapshotOptionLabel,
-  tellHeadline,
   tellMatchesSearch,
-  tellTakeaway,
 } from "./copy";
 import { downloadBlob, loadManifest, loadSnapshotManifest, loadTeamChunk } from "./data";
 import { attributionNotice, citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
@@ -17,13 +14,11 @@ import {
   emptyStateMessage,
   filterCitations,
   filterTells,
-  formatPct,
-  formatQ,
   resolveSelectedTell,
   situationPatch,
   sortTells,
+  teamFromTellId,
 } from "./filters";
-import { displayRates } from "./rates";
 import type { ExplorerFilters, ExplorerManifest, SortKey, TeamChunk } from "./types";
 import { parseFilters, writeFilters } from "./urlState";
 
@@ -65,7 +60,6 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
-  const teamToLoad = activeTeam(filters);
   const selectedSnapshotId = filters.snapshot || rootManifest?.default_snapshot || "";
   const selectedSnapshot = (rootManifest?.snapshots ?? []).find(
     (item) => item.id === selectedSnapshotId,
@@ -75,6 +69,12 @@ export function App() {
     (selectedSnapshotId && selectedSnapshotId !== rootManifest?.default_snapshot
       ? `snapshots/${selectedSnapshotId}`
       : "");
+
+  const analysisTeam = filters.tell
+    ? teamFromTellId(filters.tell) || activeTeam(filters)
+    : activeTeam(filters);
+  const needsTeamChunk =
+    Boolean(filters.tell) || filters.mode === "self" || (filters.mode === "opponent" && filters.opponent);
 
   useEffect(() => {
     writeFilters(filters);
@@ -123,14 +123,19 @@ export function App() {
   }, [rootManifest, snapshotPath]);
 
   useEffect(() => {
-    if (filters.mode === "opponent" && !filters.opponent) {
+    if (!needsTeamChunk) {
+      setChunk(null);
+      setLoading(false);
+      return;
+    }
+    if (filters.mode === "opponent" && !filters.opponent && !filters.tell) {
       setChunk(null);
       setLoading(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
-    loadTeamChunk(teamToLoad, snapshotPath)
+    loadTeamChunk(analysisTeam, snapshotPath)
       .then((payload) => {
         if (!cancelled) {
           setChunk(payload);
@@ -146,23 +151,37 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [teamToLoad, filters.mode, filters.opponent, snapshotPath]);
+  }, [analysisTeam, filters.mode, filters.opponent, filters.tell, needsTeamChunk, snapshotPath]);
 
   const teams = manifest?.teams ?? rootManifest?.teams ?? [];
-  const teamName =
-    teams.find((team) => team.abbr === teamToLoad)?.name ?? teamToLoad;
-  const scoutName = teams.find((team) => team.abbr === filters.team)?.name ?? filters.team;
+  const teamNames = useMemo(
+    () => Object.fromEntries(teams.map((team) => [team.abbr, team.name])),
+    [teams],
+  );
+  const teamToLoad = activeTeam(filters);
+  const teamName = teamNames[teamToLoad] ?? teamToLoad;
+  const scoutName = teamNames[filters.team] ?? filters.team;
+  const analysisTeamName = teamNames[analysisTeam] ?? analysisTeam;
+
+  const leagueRows = manifest?.top_league_tells ?? [];
+  const sourceRows = filters.mode === "league" && !filters.tell ? leagueRows : (chunk?.tells ?? []);
 
   const visible = useMemo(() => {
-    const rows = chunk?.tells ?? [];
-    const filtered = sortTells(filterTells(rows, filters), filters.sort, filters.dir);
-    return filtered.filter((tell) => tellMatchesSearch(tell, teamName, filters.search));
-  }, [chunk, filters, teamName]);
+    const filtered = sortTells(filterTells(sourceRows, filters), filters.sort, filters.dir);
+    return filtered.filter((tell) =>
+      tellMatchesSearch(tell, teamNames[tell.team] ?? teamName, filters.search),
+    );
+  }, [sourceRows, filters, teamName, teamNames]);
 
-  const selected = resolveSelectedTell(visible, filters.tell);
-  const selectedRates = selected ? displayRates(selected) : null;
+  const analysisPool = useMemo(() => {
+    const rows = [...(chunk?.tells ?? []), ...leagueRows];
+    return rows;
+  }, [chunk, leagueRows]);
+
+  const selected = resolveSelectedTell(analysisPool, filters.tell);
   const citations = selected ? filterCitations(selected, filters.query) : [];
   const situationValue = currentSituation(filters);
+  const analyzing = Boolean(filters.tell);
 
   function update(patch: Partial<ExplorerFilters>) {
     setFilters((current) => ({ ...current, ...patch }));
@@ -172,7 +191,14 @@ export function App() {
     setFilters((current) => ({
       ...current,
       sort: key,
-      dir: current.sort === key && current.dir === "asc" ? "desc" : "asc",
+      dir:
+        current.sort === key
+          ? current.dir === "asc"
+            ? "desc"
+            : "asc"
+          : key === "surprise_score" || key === "abs_league_cue_lift" || key === "shrunk_rate" || key === "n"
+            ? "desc"
+            : "asc",
     }));
   }
 
@@ -184,20 +210,22 @@ export function App() {
   }
 
   function download(kind: "csv" | "json") {
-    if (!manifest) return;
-    const stamp = `${teamToLoad}-${filters.mode}`;
+    if (!manifest || !selected) return;
+    const stamp = `${selected.team}-tell`;
     if (kind === "csv") {
       downloadBlob(
-        `personnel-tells-${stamp}.csv`,
-        new Blob([tellsToCsv(visible, manifest.attribution)], { type: "text/csv" }),
+        `personnel-tell-${stamp}.csv`,
+        new Blob([tellsToCsv([selected], manifest.attribution)], { type: "text/csv" }),
       );
       return;
     }
     downloadBlob(
-      `personnel-tells-${stamp}.json`,
-      new Blob([tellsToJson(visible, manifest.attribution)], { type: "application/json" }),
+      `personnel-tell-${stamp}.json`,
+      new Blob([tellsToJson([selected], manifest.attribution)], { type: "application/json" }),
     );
   }
+
+  const seasonSnapshots = rootManifest?.snapshots ?? [];
 
   return (
     <div className="app">
@@ -211,7 +239,31 @@ export function App() {
           <span className="brand-name">Personnel Tell</span>
         </div>
 
+        <div className="mode-switch season-switch" role="tablist" aria-label="Season snapshot">
+          {seasonSnapshots.map((snapshot) => (
+            <button
+              key={snapshot.id}
+              type="button"
+              role="tab"
+              aria-selected={selectedSnapshotId === snapshot.id}
+              className={selectedSnapshotId === snapshot.id ? "active" : undefined}
+              onClick={() => update({ snapshot: snapshot.id, tell: "" })}
+            >
+              {snapshotOptionLabel(snapshot)}
+            </button>
+          ))}
+        </div>
+
         <div className="mode-switch" role="tablist" aria-label="Explorer mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filters.mode === "league"}
+            className={filters.mode === "league" ? "active" : undefined}
+            onClick={() => update({ mode: "league", tell: "" })}
+          >
+            League Top Tells
+          </button>
           <button
             type="button"
             role="tab"
@@ -219,7 +271,7 @@ export function App() {
             className={filters.mode === "self" ? "active" : undefined}
             onClick={() => update({ mode: "self", tell: "" })}
           >
-            Self-Scout
+            Team Self-Scout
           </button>
           <button
             type="button"
@@ -232,19 +284,21 @@ export function App() {
           </button>
         </div>
 
-        <label className="top-select">
-          <span className="sr-only">Team</span>
-          <select
-            value={filters.team}
-            onChange={(event) => update({ team: event.target.value, tell: "" })}
-          >
-            {teams.map((team) => (
-              <option key={team.abbr} value={team.abbr}>
-                {team.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {filters.mode !== "league" ? (
+          <label className="top-select">
+            <span className="sr-only">Team</span>
+            <select
+              value={filters.team}
+              onChange={(event) => update({ team: event.target.value, tell: "" })}
+            >
+              {teams.map((team) => (
+                <option key={team.abbr} value={team.abbr}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         {filters.mode === "opponent" ? (
           <label className="top-select">
@@ -264,275 +318,197 @@ export function App() {
             </select>
           </label>
         ) : null}
-
-        <label className="top-select snapshot-select">
-          <span className="sr-only">Season snapshot</span>
-          <select
-            value={selectedSnapshotId}
-            onChange={(event) => update({ snapshot: event.target.value, tell: "" })}
-          >
-            {(rootManifest?.snapshots ?? []).map((snapshot) => (
-              <option key={snapshot.id} value={snapshot.id}>
-                {snapshotOptionLabel(snapshot)}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {manifest?.partial ? (
-          <span
-            className="status-pill"
-            title="Play-by-play and FTN charting are live. Participation is pending, so personnel and player on/off tells stay withheld. Values were not imputed."
-          >
-            Participation pending
-          </span>
-        ) : manifest?.demo ? (
-          <span className="status-pill" title={manifest.demo_note ?? undefined}>
-            Demo snapshot
-          </span>
-        ) : null}
       </header>
 
-      <section className="intro">
-        <h1>Personnel Tell Explorer</h1>
-        <p className="subtitle">
-          Spot what NFL offenses give away before the snap — filtered for real tendencies and
-          backed by exact film citations.
-        </p>
-      </section>
+      <p className="season-note">{snapshotNote(selectedSnapshot, Boolean(manifest?.partial))}</p>
 
-      <section className="filterbar" aria-label="Tell filters">
-        <label>
-          Situation
-          <select
-            value={situationValue}
-            onChange={(event) => update({ ...situationPatch(event.target.value), tell: "" })}
-          >
-            {SITUATIONS.map(([value, label]) => (
-              <option key={value || "any"} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Cue family
-          <select
-            value={filters.cue}
-            onChange={(event) => update({ cue: event.target.value, tell: "" })}
-          >
-            {CUES.map(([value, label]) => (
-              <option key={value || "all"} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="min-sample">
-          Min sample
-          <input
-            type="number"
-            min={1}
-            value={filters.min_n}
-            onChange={(event) => update({ min_n: Number(event.target.value) || 1 })}
-          />
-        </label>
-        <label className="search-field">
-          Search
-          <input
-            type="search"
-            value={filters.search}
-            onChange={(event) => update({ search: event.target.value })}
-            placeholder="Shotgun, motion, red zone, game_id"
-          />
-        </label>
-        <button
-          type="button"
-          className="ghost-btn more-toggle"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((open) => !open)}
-        >
-          {moreOpen ? "Fewer filters" : "More filters"}
-        </button>
-      </section>
-
-      {moreOpen ? (
-        <section className="more-filters" aria-label="Additional filters">
-          <label>
-            Call
-            <select
-              value={filters.target}
-              onChange={(event) => update({ target: event.target.value, tell: "" })}
-            >
-              {TARGETS.map(([value, label]) => (
-                <option key={value || "all"} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Distance
-            <select
-              value={filters.distance}
-              onChange={(event) => update({ distance: event.target.value, tell: "" })}
-            >
-              <option value="">Any distance</option>
-              <option value="short">Short (1–3)</option>
-              <option value="medium">Medium (4–6)</option>
-              <option value="long">Long (7+)</option>
-            </select>
-          </label>
-          <label>
-            Season
-            <select
-              value={filters.season}
-              onChange={(event) => update({ season: event.target.value })}
-            >
-              <option value="">All seasons</option>
-              {(manifest?.seasons ?? []).map((season) => (
-                <option key={season} value={String(season)}>
-                  {season}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Max q
-            <input
-              type="number"
-              min={0}
-              max={1}
-              step={0.01}
-              value={filters.max_q}
-              onChange={(event) => update({ max_q: Number(event.target.value) })}
-            />
-          </label>
-          <p className="fdr-note">
-            {manifest?.fdr_note ??
-              "Displayed q-values are the original full-scan FDR values. Filtering never recomputes FDR."}
-          </p>
+      {analyzing && selected ? (
+        <TellAnalysis
+          tell={selected}
+          teamName={analysisTeamName}
+          citations={citations}
+          query={filters.query}
+          copied={copied}
+          onBack={() => update({ tell: "", query: "" })}
+          onQuery={(value) => update({ query: value })}
+          onCopy={() => void copyCitations()}
+          onExport={download}
+        />
+      ) : analyzing && loading ? (
+        <p className="status-line">Loading tell analysis…</p>
+      ) : analyzing ? (
+        <section className="analysis-view">
+          <button type="button" className="back-btn" onClick={() => update({ tell: "", query: "" })}>
+            ← Back to tells
+          </button>
+          <p className="empty-state">That tell is not in this snapshot.</p>
         </section>
-      ) : null}
-
-      {error ? <p className="error">{error}</p> : null}
-
-      <main className="workspace">
-        <section id="tells" className="results">
-          <div className="results-head">
-            <div>
-              <h2>
-                {filters.mode === "self" ? "Self-scout" : "Opponent tells"}
-                {` · ${teamName}`}
-              </h2>
-              {filters.mode === "opponent" && filters.opponent ? (
-                <p className="results-sub">Prepare {scoutName} for {teamName}</p>
-              ) : null}
-            </div>
-          </div>
-          {loading ? <p className="status-line">Loading tells…</p> : null}
-          {!loading && visible.length === 0 ? (
-            <p className="empty-state">
-              {emptyStateMessage(filters, chunk?.tells.length ?? 0, filters.search)}
+      ) : (
+        <>
+          <section className="intro">
+            <h1>
+              {filters.mode === "league"
+                ? "Top League Tells"
+                : filters.mode === "self"
+                  ? "Team Self-Scout"
+                  : "Opponent Tells"}
+            </h1>
+            <p className="subtitle">
+              {filters.mode === "league"
+                ? "The sharpest non-obvious tells across the NFL, ranked by how far each club sits from the league in that same look."
+                : "Spot what this offense gives away before the snap — filtered for real tendencies and backed by exact film citations."}
             </p>
-          ) : null}
-          {!loading && visible.length > 0 ? (
-            <TellList
-              tells={visible}
-              selectedId={selected?.id ?? ""}
-              teamName={teamName}
-              sort={filters.sort}
-              dir={filters.dir}
-              onSelect={(id) => update({ tell: id })}
-              onSort={onSort}
-            />
-          ) : null}
-        </section>
+          </section>
 
-        <aside className="detail-panel" aria-live="polite">
-          {selected && selectedRates ? (
-            <>
-              <p className="detail-kicker">
-                {teamName}
-                {selected.season != null ? ` · ${selected.season}` : ""}
+          <section className="filterbar" aria-label="Tell filters">
+            <label>
+              Situation
+              <select
+                value={situationValue}
+                onChange={(event) => update({ ...situationPatch(event.target.value), tell: "" })}
+              >
+                {SITUATIONS.map(([value, label]) => (
+                  <option key={value || "any"} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Cue family
+              <select
+                value={filters.cue}
+                onChange={(event) => update({ cue: event.target.value, tell: "" })}
+              >
+                {CUES.map(([value, label]) => (
+                  <option key={value || "all"} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="min-sample">
+              Min sample
+              <input
+                type="number"
+                min={1}
+                value={filters.min_n}
+                onChange={(event) => update({ min_n: Number(event.target.value) || 1 })}
+              />
+            </label>
+            <label className="search-field">
+              Search
+              <input
+                type="search"
+                value={filters.search}
+                onChange={(event) => update({ search: event.target.value })}
+                placeholder="Shotgun, motion, red zone, game_id"
+              />
+            </label>
+            <button
+              type="button"
+              className="ghost-btn more-toggle"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              {moreOpen ? "Fewer filters" : "More filters"}
+            </button>
+          </section>
+
+          {moreOpen ? (
+            <section className="more-filters" aria-label="Additional filters">
+              <label>
+                Call
+                <select
+                  value={filters.target}
+                  onChange={(event) => update({ target: event.target.value, tell: "" })}
+                >
+                  {TARGETS.map(([value, label]) => (
+                    <option key={value || "all"} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Distance
+                <select
+                  value={filters.distance}
+                  onChange={(event) => update({ distance: event.target.value, tell: "" })}
+                >
+                  <option value="">Any distance</option>
+                  <option value="short">Short (1–3)</option>
+                  <option value="medium">Medium (4–6)</option>
+                  <option value="long">Long (7+)</option>
+                </select>
+              </label>
+              <label>
+                Max q
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={filters.max_q}
+                  onChange={(event) => update({ max_q: Number(event.target.value) })}
+                />
+              </label>
+              <p className="fdr-note">
+                {manifest?.fdr_note ??
+                  "Displayed q-values are the original full-scan FDR values. Filtering never recomputes FDR."}
               </p>
-              <h2>{tellHeadline(selected)}</h2>
-              <p className="hero-rate">{formatPct(selectedRates.shrunk_rate)}</p>
-              <p className="detail-takeaway">{tellTakeaway(selected, teamName)}</p>
-              <RateChart tell={selected} />
-              <dl className="stat-grid">
+            </section>
+          ) : null}
+
+          {error ? <p className="error">{error}</p> : null}
+
+          <main className="workspace list-workspace" id="tells">
+            <section className="results">
+              <div className="results-head">
                 <div>
-                  <dt>Snaps</dt>
-                  <dd>{selected.n}</dd>
+                  <h2>
+                    {filters.mode === "league"
+                      ? "League Top Tells"
+                      : filters.mode === "self"
+                        ? `Self-scout · ${teamName}`
+                        : `Opponent tells · ${teamName}`}
+                  </h2>
+                  {filters.mode === "opponent" && filters.opponent ? (
+                    <p className="results-sub">
+                      Prepare {scoutName} for {teamName}
+                    </p>
+                  ) : null}
                 </div>
-                <div>
-                  <dt>Raw</dt>
-                  <dd>{formatPct(selectedRates.raw_rate)}</dd>
-                </div>
-                <div>
-                  <dt>Shrunk</dt>
-                  <dd>{formatPct(selectedRates.shrunk_rate)}</dd>
-                </div>
-                <div>
-                  <dt>95% CI</dt>
-                  <dd>
-                    {formatPct(selectedRates.ci_low)}–{formatPct(selectedRates.ci_high)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Team baseline</dt>
-                  <dd>{formatPct(selectedRates.team_baseline)}</dd>
-                </div>
-                <div>
-                  <dt>League baseline</dt>
-                  <dd>{formatPct(selectedRates.league_baseline)}</dd>
-                </div>
-                <div>
-                  <dt>q-value</dt>
-                  <dd>{formatQ(selected.q_value)}</dd>
-                </div>
-                <div>
-                  <dt>Games</dt>
-                  <dd>{selected.n_games}</dd>
-                </div>
-              </dl>
-              <p className="coach-note">{coachingNote(selected, teamName)}</p>
-              <div className="detail-actions">
-                <button type="button" onClick={() => void copyCitations()}>
-                  {copied ? "Copied" : "Copy Citations"}
-                </button>
-                <button type="button" className="ghost-btn" onClick={() => download("csv")} disabled={!visible.length}>
-                  CSV
-                </button>
-                <button type="button" className="ghost-btn" onClick={() => download("json")} disabled={!visible.length}>
-                  JSON
-                </button>
               </div>
-              <div className="cite-head">
-                <h3>Film citations</h3>
-                <label>
-                  <span className="sr-only">Search citations</span>
-                  <input
-                    type="search"
-                    value={filters.query}
-                    onChange={(event) => update({ query: event.target.value })}
-                    placeholder="game_id, play_id, opponent"
-                  />
-                </label>
-              </div>
-              <p className="film-note">
-                Data-verified from nflverse. Not film-reviewed until watched.
-                {selected.citation_count > selected.citations.length
-                  ? ` Showing ${selected.citations.length} of ${selected.citation_count} cited plays.`
-                  : ` ${selected.citations.length} cited plays.`}
-              </p>
-              <CitationTable citations={citations} />
-            </>
-          ) : (
-            <p className="empty-state">Select a tell to open the film breakdown.</p>
-          )}
-        </aside>
-      </main>
+              {loading && filters.mode !== "league" ? (
+                <p className="status-line">Loading tells…</p>
+              ) : null}
+              {!loading && visible.length === 0 ? (
+                <p className="empty-state">
+                  {emptyStateMessage(
+                    filters,
+                    filters.mode === "league" ? leagueRows.length : (chunk?.tells.length ?? 0),
+                    filters.search,
+                  )}
+                </p>
+              ) : null}
+              {visible.length > 0 ? (
+                <TellList
+                  tells={visible}
+                  selectedId={filters.tell}
+                  teamName={teamName}
+                  teamNames={teamNames}
+                  showTeam={filters.mode === "league"}
+                  sort={filters.sort}
+                  dir={filters.dir}
+                  onSelect={(id) => update({ tell: id })}
+                  onSort={onSort}
+                />
+              ) : null}
+            </section>
+          </main>
+        </>
+      )}
 
       {manifest ? (
         <footer className="attribution">

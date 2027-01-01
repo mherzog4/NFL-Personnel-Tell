@@ -105,11 +105,15 @@ The production explorer is built for `https://mattherzog.xyz/nfl-personnel-tells
 Vite uses `base: process.env.VITE_BASE_PATH ?? "/nfl-personnel-tells/"`, so
 `npm run dev` and `npm run preview` serve the app at `/nfl-personnel-tells/`
 unless `VITE_BASE_PATH` is set. Data fetches resolve `data/manifest.json` and
-`data/teams/{TEAM}.json` against `import.meta.env.BASE_URL`. The explorer loads
-`manifest.json` first, then one `teams/{TEAM}.json` chunk. Filters persist in
-the URL on both `/nfl-personnel-tells` and `/nfl-personnel-tells/`. Displayed
-`q`-values are the original full-scan FDR values; changing filters never
-recomputes FDR.
+`data/teams/{TEAM}.json` against `import.meta.env.BASE_URL`. The explorer opens
+on League Top Tells from the lightweight `top_league_tells` array in
+`manifest.json`, ranked by surprise versus the NFL average in that same look.
+Empty-backfield and shotgun passing priors stay hidden unless a club is a
+genuine league outlier. Team Self-Scout and Opponent Tells still load one
+`teams/{TEAM}.json` chunk. Clicking a row opens a shareable Tell Analysis view
+(`?tell=<id>`). Filters persist in the URL on both `/nfl-personnel-tells` and
+`/nfl-personnel-tells/`. Displayed `q`-values are the original full-scan FDR
+values; changing filters never recomputes FDR.
 
 Render a publication-grade X/Twitter card for one validated tell. The command
 writes a PNG, optional SVG, `*.alt.txt`, and a draft `*.caption.txt`. It never

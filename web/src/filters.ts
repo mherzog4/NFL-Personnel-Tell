@@ -4,7 +4,7 @@ import type { ExplorerFilters, ExplorerTell, SortKey } from "./types";
 export const DEFAULT_FILTERS: ExplorerFilters = {
   team: "NE",
   opponent: "",
-  mode: "self",
+  mode: "league",
   snapshot: "",
   season: "",
   target: "",
@@ -18,8 +18,8 @@ export const DEFAULT_FILTERS: ExplorerFilters = {
   tell: "",
   query: "",
   search: "",
-  sort: "q_value",
-  dir: "asc",
+  sort: "surprise_score",
+  dir: "desc",
 };
 
 export function tellMatchesCue(tell: ExplorerTell, cue: string): boolean {
@@ -44,6 +44,7 @@ export function filterTells(tells: ExplorerTell[], filters: ExplorerFilters): Ex
     if (filters.score && tell.facets.score_state !== filters.score) return false;
     if (tell.n < filters.min_n) return false;
     if (tell.q_value > filters.max_q) return false;
+    if (tell.default_visible === false) return false;
     return true;
   });
 }
@@ -52,6 +53,8 @@ function sortValue(tell: ExplorerTell, key: SortKey): string | number {
   if (key === "raw_rate" || key === "shrunk_rate" || key === "lift_vs_team") {
     return displayRates(tell)[key];
   }
+  if (key === "surprise_score") return tell.surprise_score ?? 0;
+  if (key === "abs_league_cue_lift") return tell.abs_league_cue_lift ?? 0;
   return tell[key];
 }
 
@@ -86,8 +89,12 @@ export function resolveSelectedTell(
   visible: ExplorerTell[],
   selectedId: string,
 ): ExplorerTell | null {
-  if (visible.length === 0) return null;
-  return visible.find((tell) => tell.id === selectedId) ?? visible[0] ?? null;
+  if (!selectedId) return null;
+  return visible.find((tell) => tell.id === selectedId) ?? null;
+}
+
+export function teamFromTellId(tellId: string): string {
+  return (tellId.split("|")[0] || "").toUpperCase();
 }
 
 export function citationHaystack(tell: ExplorerTell): string {
@@ -178,6 +185,9 @@ export function emptyStateMessage(
 ): string {
   if (filters.mode === "opponent" && !filters.opponent) {
     return "Choose an opponent to see the tells you should prepare for. Opponent Tells shows that club's validated cues, not a rescan of this week's matchup.";
+  }
+  if (filters.mode === "league" && loadedCount === 0) {
+    return "This snapshot has no sharp league-wide tells after hiding formation priors that every club shares.";
   }
   if (loadedCount === 0) {
     return "This snapshot has no surfaced tells for the selected team. The engine withheld every candidate that failed sample-size, lift, credible-interval, or FDR filters.";

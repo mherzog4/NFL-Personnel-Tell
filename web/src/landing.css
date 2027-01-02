@@ -1459,6 +1459,17 @@
   font-size: 13px; line-height: 1.6;
   color: var(--color-muted);
 }
+.lp .footer-attribution {
+  margin-top: 12px;
+  font-size: 13px; line-height: 1.6;
+  color: var(--color-muted);
+}
+.lp .footer-attribution a {
+  color: var(--color-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp .footer-attribution a:hover { color: var(--color-ink); }
 
   
 /* ===== Responsive polish (lp-responsive: tablets & phones only) ===== */

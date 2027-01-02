@@ -82,6 +82,14 @@ export function App({ embedded = false }: { embedded?: boolean }) {
   }, [filters]);
 
   useEffect(() => {
+    function onPopState() {
+      setFilters(parseFilters(window.location.search));
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
     function onOpenTell(event: Event) {
       const detail = (event as CustomEvent<OpenTellDetail>).detail;
       if (!detail?.tell) return;
@@ -198,6 +206,19 @@ export function App({ embedded = false }: { embedded?: boolean }) {
   const citations = selected ? filterCitations(selected, filters.query) : [];
   const situationValue = currentSituation(filters);
   const analyzing = Boolean(filters.tell);
+
+  useEffect(() => {
+    if (!analyzing) return;
+    const view = document.querySelector(".analysis-view");
+    if (!(view instanceof HTMLElement)) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    view.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    const heading = view.querySelector("h1");
+    if (heading instanceof HTMLElement) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [analyzing, selected?.id, loading]);
 
   function update(patch: Partial<ExplorerFilters>) {
     setFilters((current) => ({ ...current, ...patch }));

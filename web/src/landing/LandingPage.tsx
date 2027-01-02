@@ -1,6 +1,8 @@
-import { useEffect, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { App } from "../App";
-import { requestOpenTell, scrollToTells } from "./openTell";
+import { loadManifest } from "../data";
+import type { AttributionBlock } from "../types";
+import { requestOpenTell, scrollToTells, tellAnalysisHref } from "./openTell";
 import { publicUrl } from "./publicUrl";
 import { useLandingMotion } from "./useLandingMotion";
 
@@ -46,12 +48,28 @@ function onShowcaseClick(
   snapshot: string,
   tell: string,
 ) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
   event.preventDefault();
   requestOpenTell({ snapshot, tell });
 }
 
 export function LandingPage() {
+  const [attribution, setAttribution] = useState<AttributionBlock | null>(null);
   useLandingMotion();
+
+  useEffect(() => {
+    let cancelled = false;
+    loadManifest()
+      .then((payload) => {
+        if (!cancelled) setAttribution(payload.attribution);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -597,7 +615,7 @@ export function LandingPage() {
                 </p>
                 <div className="showcase-card-foot">
                   <a
-                    href="#tells"
+                    href={tellAnalysisHref(SHOWCASE_TELLS[0])}
                     className="showcase-card-link"
                     onClick={(event) =>
                       onShowcaseClick(event, SHOWCASE_TELLS[0].snapshot, SHOWCASE_TELLS[0].tell)
@@ -647,7 +665,7 @@ export function LandingPage() {
                 </p>
                 <div className="showcase-card-foot">
                   <a
-                    href="#tells"
+                    href={tellAnalysisHref(SHOWCASE_TELLS[1])}
                     className="showcase-card-link"
                     onClick={(event) =>
                       onShowcaseClick(event, SHOWCASE_TELLS[1].snapshot, SHOWCASE_TELLS[1].tell)
@@ -697,7 +715,7 @@ export function LandingPage() {
                 </p>
                 <div className="showcase-card-foot">
                   <a
-                    href="#tells"
+                    href={tellAnalysisHref(SHOWCASE_TELLS[2])}
                     className="showcase-card-link"
                     onClick={(event) =>
                       onShowcaseClick(event, SHOWCASE_TELLS[2].snapshot, SHOWCASE_TELLS[2].tell)
@@ -1110,6 +1128,24 @@ export function LandingPage() {
             Software licensed under MIT. Data from nflverse, including FTN charting and participation
             data; derived data licensed under CC-BY-SA 4.0.
           </p>
+          {attribution ? (
+            <div className="footer-attribution">
+              <p>{attribution.statement}</p>
+              <p>{attribution.modifications}</p>
+              <p>
+                <a href="https://github.com/nflverse/nflverse-data">nflverse data</a>
+                {" · "}
+                {attribution.licenses.map((license, index) => (
+                  <span key={license.id}>
+                    {index > 0 ? " · " : ""}
+                    <a href={license.url}>{license.name}</a>
+                  </span>
+                ))}
+                {" · "}
+                <a href={attribution.repo_url}>Source</a>
+              </p>
+            </div>
+          ) : null}
         </div>
       </footer>
     </>

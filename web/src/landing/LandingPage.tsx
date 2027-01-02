@@ -2,8 +2,10 @@ import { useEffect, useState, type CSSProperties, type MouseEvent } from "react"
 import { App } from "../App";
 import { loadManifest } from "../data";
 import type { AttributionBlock } from "../types";
+import { trackCtaClick } from "./analytics";
 import { requestOpenTell, scrollToTells, tellAnalysisHref } from "./openTell";
 import { publicUrl } from "./publicUrl";
+import { useLandingMeasure } from "./useLandingMeasure";
 import { useLandingMotion } from "./useLandingMotion";
 
 const SHOWCASE_TELLS = [
@@ -48,6 +50,7 @@ function onShowcaseClick(
   snapshot: string,
   tell: string,
 ) {
+  trackCtaClick("showcase");
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return;
   }
@@ -58,6 +61,7 @@ function onShowcaseClick(
 export function LandingPage() {
   const [attribution, setAttribution] = useState<AttributionBlock | null>(null);
   useLandingMotion();
+  useLandingMeasure();
 
   useEffect(() => {
     let cancelled = false;
@@ -90,7 +94,7 @@ export function LandingPage() {
             <a href="#how-it-works">How it works</a>
             <a href="#faq">FAQ</a>
           </nav>
-          <a href="#tells" className="lp-btn-main">
+          <a href="#tells" className="lp-btn-main" onClick={() => trackCtaClick("nav")}>
             Explore 2026 tells
           </a>
         </div>
@@ -100,7 +104,7 @@ export function LandingPage() {
           <div className="lp-container hero-grid">
             <div className="hero-copy">
               <h1 className="hero-h1" data-reveal="load">
-                Film-verified NFL play-calling tells
+                Film verified NFL play calling tells
               </h1>
               <p className="hero-lede" data-reveal="load" style={delay(70)}>
                 For coaches, football analysts, and sports-tech engineers. Find the NFL personnel
@@ -118,7 +122,7 @@ export function LandingPage() {
                 </li>
               </ul>
               <div className="hero-cta-row" data-reveal="load" style={delay(190)}>
-                <a href="#tells" className="lp-btn-main">
+                <a href="#tells" className="lp-btn-main" onClick={() => trackCtaClick("hero")}>
                   Explore 2026 tells
                 </a>
                 <a
@@ -126,6 +130,7 @@ export function LandingPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="lp-secondary-link"
+                  onClick={() => trackCtaClick("hero_github")}
                 >
                   View GitHub repo
                 </a>
@@ -562,7 +567,7 @@ export function LandingPage() {
             </div>
 
             <div className="features-cta">
-              <a href="#tells" className="lp-btn-main">
+              <a href="#tells" className="lp-btn-main" onClick={() => trackCtaClick("features")}>
                 Explore 2026 tells
               </a>
             </div>
@@ -1034,7 +1039,7 @@ export function LandingPage() {
                 Find the plays where that offense tends to tip its call, and check them on film.
               </p>
               <div className="final-cta-actions">
-                <a href="#tells" className="lp-btn-main">
+                <a href="#tells" className="lp-btn-main" onClick={() => trackCtaClick("final-cta")}>
                   Explore 2026 tells
                 </a>
                 <span className="final-cta-note">No account or login.</span>
@@ -1109,6 +1114,7 @@ export function LandingPage() {
                 href="https://github.com/mherzog4/NFL-Personnel-Tell"
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackCtaClick("footer_github")}
               >
                 GitHub
               </a>

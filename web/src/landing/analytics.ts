@@ -3,16 +3,9 @@ export const SECTION_VIEW_THRESHOLD = 0.35;
 
 export const LANDING_SECTION_IDS = [
   "hero",
-  "trust-line",
   "tells",
   "how-it-works",
-  "promise-strip",
-  "features",
-  "showcase",
-  "numbers",
-  "comparison",
   "faq",
-  "final-cta",
   "footer",
 ] as const;
 
@@ -21,10 +14,8 @@ export type LandingSectionId = (typeof LANDING_SECTION_IDS)[number];
 export type CtaPlace =
   | "nav"
   | "hero"
-  | "features"
-  | "showcase"
-  | "final-cta"
   | "hero_github"
+  | "hero_aha"
   | "footer_github";
 
 type GtagFn = {

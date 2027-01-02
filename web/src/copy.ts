@@ -30,7 +30,7 @@ const CALL_VERB: Record<string, string> = {
 
 export function snapshotOptionLabel(snapshot: SnapshotInfo): string {
   if (snapshot.season === 2026 && snapshot.data_through_week != null) {
-    return `2026 Live (Wks 1–${snapshot.data_through_week})`;
+    return `2026 Live (Wks 1-${snapshot.data_through_week})`;
   }
   if (snapshot.season === 2025) {
     return "2025 Full Personnel & On/Off";
@@ -192,7 +192,7 @@ export function coachingNote(tell: ExplorerTell, teamName: string): string {
 
 export function rigorSummary(tell: ExplorerTell): string {
   const rates = displayRates(tell);
-  return `This tell is based on ${tell.n} snaps across ${tell.n_games} games. The raw rate is ${formatPct(rates.raw_rate)}; hierarchical shrinkage pulls that toward the club and league so a small sample cannot dominate, leaving a shrunk rate of ${formatPct(rates.shrunk_rate)}. The 95% credible interval is ${formatPct(rates.ci_low)}–${formatPct(rates.ci_high)}. The q-value ${formatQValue(tell.q_value)} is the original Benjamini-Hochberg false-discovery rate from the full scan family; filtering this explorer never recomputes it.`;
+  return `This tell is based on ${tell.n} snaps across ${tell.n_games} games. The raw rate is ${formatPct(rates.raw_rate)}; hierarchical shrinkage pulls that toward the club and league so a small sample cannot dominate, leaving a shrunk rate of ${formatPct(rates.shrunk_rate)}. The 95% credible interval is ${formatPct(rates.ci_low)} to ${formatPct(rates.ci_high)}. The q-value ${formatQValue(tell.q_value)} is the original Benjamini-Hochberg false-discovery rate from the full scan family; filtering this explorer never recomputes it.`;
 }
 
 function formatQValue(value: number): string {

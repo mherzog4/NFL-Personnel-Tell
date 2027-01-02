@@ -70,7 +70,7 @@ export function TellAnalysis({
           <div>
             <dt>95% CI</dt>
             <dd>
-              {formatPct(rates.ci_low)}–{formatPct(rates.ci_high)}
+              {formatPct(rates.ci_low)} to {formatPct(rates.ci_high)}
             </dd>
           </div>
           <div>

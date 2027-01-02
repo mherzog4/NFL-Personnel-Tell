@@ -46,7 +46,7 @@ export function RateChart({ tell, compact = false }: Props) {
           />
         </div>
         <span className="bar-value">
-          {formatPct(rates.ci_low)}–{formatPct(rates.ci_high)}
+          {formatPct(rates.ci_low)} to {formatPct(rates.ci_high)}
         </span>
       </div>
       <BarRow

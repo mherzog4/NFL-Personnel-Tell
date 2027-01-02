@@ -242,7 +242,7 @@ describe("snapshot labels", () => {
       label: "2025 through week 22",
       data_through_week: 22,
     };
-    expect(snapshotOptionLabel(current)).toBe("2026 Live (Wks 1–16)");
+    expect(snapshotOptionLabel(current)).toBe("2026 Live (Wks 1-16)");
     expect(snapshotOptionLabel(archived)).toBe("2025 Full Personnel & On/Off");
   });
 });

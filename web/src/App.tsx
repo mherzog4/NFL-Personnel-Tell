@@ -7,7 +7,7 @@ import {
   tellMatchesSearch,
 } from "./copy";
 import { downloadBlob, loadManifest, loadSnapshotManifest, loadTeamChunk } from "./data";
-import { attributionNotice, citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
+import { citationsToText, tellsToCsv, tellsToJson } from "./exportResults";
 import {
   activeTeam,
   currentSituation,
@@ -20,6 +20,7 @@ import {
   teamFromTellId,
 } from "./filters";
 import type { ExplorerFilters, ExplorerManifest, SortKey, TeamChunk } from "./types";
+import { OPEN_TELL_EVENT, type OpenTellDetail } from "./landing/openTell";
 import { parseFilters, writeFilters } from "./urlState";
 
 const TARGETS = [
@@ -48,7 +49,7 @@ const SITUATIONS = [
   ["neutral", "Neutral"],
 ] as const;
 
-export function App() {
+export function App({ embedded = false }: { embedded?: boolean }) {
   const [filters, setFilters] = useState<ExplorerFilters>(() =>
     parseFilters(window.location.search),
   );
@@ -79,6 +80,21 @@ export function App() {
   useEffect(() => {
     writeFilters(filters);
   }, [filters]);
+
+  useEffect(() => {
+    function onOpenTell(event: Event) {
+      const detail = (event as CustomEvent<OpenTellDetail>).detail;
+      if (!detail?.tell) return;
+      setFilters((current) => ({
+        ...current,
+        snapshot: detail.snapshot,
+        tell: detail.tell,
+        query: "",
+      }));
+    }
+    window.addEventListener(OPEN_TELL_EVENT, onOpenTell);
+    return () => window.removeEventListener(OPEN_TELL_EVENT, onOpenTell);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -228,16 +244,20 @@ export function App() {
   const seasonSnapshots = rootManifest?.snapshots ?? [];
 
   return (
-    <div className="app">
-      <a className="skip-link" href="#tells">
-        Skip to tells
-      </a>
+    <div className={embedded ? "app is-embedded" : "app"}>
+      {embedded ? null : (
+        <a className="skip-link" href="#tells">
+          Skip to tells
+        </a>
+      )}
 
       <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <span className="brand-name">Personnel Tell</span>
-        </div>
+        {embedded ? null : (
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="brand-name">Personnel Tell</span>
+          </div>
+        )}
 
         <div className="mode-switch season-switch" role="tablist" aria-label="Season snapshot">
           {seasonSnapshots.map((snapshot) => (
@@ -356,7 +376,7 @@ export function App() {
             <p className="subtitle">
               {filters.mode === "league"
                 ? "The sharpest non-obvious tells across the NFL, ranked by how far each club sits from the league in that same look."
-                : "Spot what this offense gives away before the snap — filtered for real tendencies and backed by exact film citations."}
+                : "Spot what this offense gives away before the snap, filtered for real tendencies and backed by exact film citations."}
             </p>
           </section>
 
@@ -437,8 +457,8 @@ export function App() {
                   onChange={(event) => update({ distance: event.target.value, tell: "" })}
                 >
                   <option value="">Any distance</option>
-                  <option value="short">Short (1–3)</option>
-                  <option value="medium">Medium (4–6)</option>
+                  <option value="short">Short (1-3)</option>
+                  <option value="medium">Medium (4-6)</option>
                   <option value="long">Long (7+)</option>
                 </select>
               </label>
@@ -462,7 +482,7 @@ export function App() {
 
           {error ? <p className="error">{error}</p> : null}
 
-          <main className="workspace list-workspace" id="tells">
+          <main className="workspace list-workspace">
             <section className="results">
               <div className="results-head">
                 <div>
@@ -510,25 +530,6 @@ export function App() {
         </>
       )}
 
-      {manifest ? (
-        <footer className="attribution">
-          <p>{manifest.attribution.statement}</p>
-          <p>{manifest.attribution.modifications}</p>
-          <p>
-            {manifest.attribution.licenses.map((license, index) => (
-              <span key={license.id}>
-                {index > 0 ? " · " : ""}
-                <a href={license.url}>{license.name}</a>
-              </span>
-            ))}
-            {" · "}
-            Derived data {manifest.attribution.derived_data_license}. Software{" "}
-            {manifest.attribution.software_license}.{" "}
-            <a href={manifest.attribution.repo_url}>Source</a>
-          </p>
-          <p className="fine-print">{attributionNotice(manifest.attribution)}</p>
-        </footer>
-      ) : null}
     </div>
   );
 }

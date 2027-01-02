@@ -38,7 +38,7 @@ web/coverage/
 web/.vite/
 
 # Internal landing-page blueprint process files stay local
-landing/
+/landing/
 
 # Private / non-nflverse work — never commit
 private/

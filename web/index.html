@@ -3,107 +3,140 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NFL Personnel Tell Explorer | Matt Herzog</title>
+    <title>Film-Verified Play-Calling Tells in NFL Personnel Packages</title>
     <meta
       name="description"
-      content="Public NFL personnel, formation, and motion tell explorer by Matt Herzog. Validated pre-snap tendencies for all 32 clubs, with original FDR q-values and film citations from nflverse data."
+      content="Find the NFL personnel packages, formations, and motions that tip a team's next call. Compare all 32 teams with NFL averages and check each tell on film."
     />
-    <meta name="author" content="Matt Herzog" />
-    <meta name="robots" content="index,follow" />
     <link rel="canonical" href="https://mattherzog.xyz/nfl-personnel-tells/" />
-
+    <meta name="theme-color" content="#ffffff" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%232563eb'/%3E%3C/svg%3E"
+    />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Matt Herzog" />
-    <meta property="og:title" content="NFL Personnel Tell Explorer" />
+    <meta property="og:url" content="https://mattherzog.xyz/nfl-personnel-tells/" />
+    <meta property="og:title" content="Film-Verified Play-Calling Tells in NFL Personnel Packages" />
     <meta
       property="og:description"
-      content="Public NFL personnel, formation, and motion tell explorer. Validated pre-snap tendencies for all 32 clubs, with film citations from nflverse data."
+      content="Find the NFL personnel packages, formations, and motions that tip a team's next call. Compare all 32 teams with NFL averages and check each tell on film."
     />
-    <meta property="og:url" content="https://mattherzog.xyz/nfl-personnel-tells/" />
+    <meta property="og:image" content="https://mattherzog.xyz/nfl-personnel-tells/og-homepage.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta
-      property="og:image"
-      content="https://mattherzog.xyz/og?title=NFL%20Personnel%20Tell%20Explorer"
+      property="og:image:alt"
+      content="NFL Personnel Tell: Film-verified NFL play-calling tells for all 32 teams"
     />
-
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="NFL Personnel Tell Explorer" />
+    <meta name="twitter:title" content="Film-Verified Play-Calling Tells in NFL Personnel Packages" />
     <meta
       name="twitter:description"
-      content="Public NFL personnel, formation, and motion tell explorer. Validated pre-snap tendencies for all 32 clubs, with film citations from nflverse data."
+      content="Find the NFL personnel packages, formations, and motions that tip a team's next call. Compare all 32 teams with NFL averages and check each tell on film."
     />
-    <meta name="twitter:url" content="https://mattherzog.xyz/nfl-personnel-tells/" />
-    <meta
-      name="twitter:image"
-      content="https://mattherzog.xyz/og?title=NFL%20Personnel%20Tell%20Explorer"
-    />
-
+    <meta name="twitter:image" content="https://mattherzog.xyz/nfl-personnel-tells/og-homepage.jpg" />
     <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebApplication",
-            "@id": "https://mattherzog.xyz/nfl-personnel-tells/#app",
-            "name": "NFL Personnel Tell Explorer",
-            "url": "https://mattherzog.xyz/nfl-personnel-tells/",
-            "description": "Public explorer of validated NFL personnel, formation, and motion tells for self-scout and opponent prep.",
-            "applicationCategory": "SportsApplication",
-            "operatingSystem": "Any",
-            "browserRequirements": "Requires JavaScript",
-            "isAccessibleForFree": true,
-            "author": {
-              "@type": "Person",
-              "name": "Matt Herzog",
-              "url": "https://mattherzog.xyz/"
-            },
-            "creator": {
-              "@type": "Person",
-              "name": "Matt Herzog",
-              "url": "https://mattherzog.xyz/"
-            },
-            "publisher": {
-              "@type": "Person",
-              "name": "Matt Herzog",
-              "url": "https://mattherzog.xyz/"
-            },
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "USD"
-            },
-            "license": "https://opensource.org/licenses/MIT"
-          },
-          {
-            "@type": "Dataset",
-            "@id": "https://mattherzog.xyz/nfl-personnel-tells/#dataset",
-            "name": "NFL Personnel Tell Snapshot",
-            "url": "https://mattherzog.xyz/nfl-personnel-tells/",
-            "description": "Derived nflverse tell snapshot with sample sizes, shrunk rates, original Benjamini-Hochberg q-values, and game_id plus play_id film citations. Tables were joined, filtered, aggregated, and scored by NFL-Personnel-Tell.",
-            "creator": {
-              "@type": "Person",
-              "name": "Matt Herzog",
-              "url": "https://mattherzog.xyz/"
-            },
-            "publisher": {
-              "@type": "Person",
-              "name": "Matt Herzog",
-              "url": "https://mattherzog.xyz/"
-            },
-            "isBasedOn": "https://github.com/nflverse/nflverse-data",
-            "creditText": "Play-by-play, participation, FTN charting, players, weekly rosters, schedules, and snap counts from nflverse. Most nflverse tables are CC-BY 4.0. FTN charting and 2023+ participation © FTN Data via nflverse, licensed CC-BY-SA 4.0. Participation 2016-2022 © NFL Next Gen Stats via nflverse. Snap counts © Pro Football Reference via nflverse. Derived tell tables modified by NFL-Personnel-Tell and released under CC-BY-SA 4.0.",
-            "license": "https://creativecommons.org/licenses/by-sa/4.0/",
-            "isAccessibleForFree": true,
-            "includedInDataCatalog": {
-              "@type": "DataCatalog",
-              "name": "nflverse",
-              "url": "https://github.com/nflverse/nflverse-data"
-            }
-          }
-        ]
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "NFL Personnel Tell",
+  "applicationCategory": "SportsApplication",
+  "operatingSystem": "Web",
+  "url": "https://mattherzog.xyz/nfl-personnel-tells/",
+  "description": "Free, MIT open-source NFL self-scout and opponent personnel-tell explorer covering all 32 teams with empirical-Bayes shrinkage, Benjamini-Hochberg FDR control, and exact game_id and play_id film citations.",
+  "isAccessibleForFree": true,
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "Matt Herzog",
+    "url": "https://mattherzog.xyz"
+  },
+  "codeRepository": "https://github.com/mherzog4/NFL-Personnel-Tell"
+}
+    </script>
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "What are the different personnel packages in football, and what do 11, 12, 13, and 21 personnel mean?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Personnel packages describe the skill players an offense sends onto the field. In NFL personnel groupings, the first digit counts running backs and the second counts tight ends. Wide receivers usually fill the remaining spots. Package Running backs Tight ends Wide receivers 11 1 1 3 12 1 2 2 13 1 3 1 21 2 (usually a fullback and a running back) 1 2"
       }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I use this for a weekly self-scout instead of charting every clip by hand?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes, if you use it to decide which clips to watch. Team Self-Scout shows where your offense differs from the league, and the command-line tool makes a one-page weekly brief. You'll still need to watch those clips yourself, and the tool can't analyze your own team-only video. The public explorer also doesn't update automatically after each game; it shows published snapshots."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How do you tell a real tendency from a cherry-picked small sample or p-hacking?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Every split gets the same test. Bayesian shrinkage moves extreme rates, especially from small samples, closer to the league and team baseline. We compare each cue with the team's other plays using a Fisher exact test, then apply the Benjamini-Hochberg correction to keep the false discovery rate at q <= 0.05. A tell needs at least 20 snaps across at least 3 games. A team can still change its play calling after we publish a snapshot."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why don't obvious habits like passing from shotgun or an empty backfield flood the list?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "They're hidden by default when a team behaves like the rest of the league. If a team is at least 12 percentage points away from the NFL rate for that look, its tell appears. In 2026, this hides 456 of 700 tells, and you can turn the filter off to see them."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "How can I check a tell on All-22 film instead of trusting a black-box stat?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Open the tell and find its game_id and play_id entries in your own All-22. Watch the counter-examples too, when there are any, before you build a game plan around the tendency. We don't host film."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Why does 2026 show formation, motion, and RPO tells, while full personnel and player on/off splits are in 2025?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "nflverse hasn't released its 2026 participation data, which records who was on the field for every snap. That data usually comes out after the season. For 2026 Weeks 1-16, we use play-by-play and FTN charting and leave the missing personnel data out instead of guessing. You can switch to 2025 for full personnel and player on/off splits."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is this free to use without an account or subscription, and what data and license does it use?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. It's free, with no account, subscription, or credit card. The software is MIT licensed, and the data comes only from public nflverse tables. Derived data is shared under CC-BY-SA 4.0 with attribution to nflverse and FTN."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I export the exact plays for film review, or run the analysis myself?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes to both. In Tell Analysis, download the plays as CSV or JSON. If you want to rerun the analysis, the open-source Python pipeline on GitHub writes JSON, CSV, and Markdown reports, though you'll need a few extra system libraries to make PDF briefs."
+      }
+    }
+  ]
+}
+    </script>
+    <script>
+      document.documentElement.classList.add("js-motion");
     </script>
   </head>
-  <body>
+  <body class="lp">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

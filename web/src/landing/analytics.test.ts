@@ -73,6 +73,8 @@ describe("landing analytics", () => {
   it("sends cta_click with the registered place parameter", () => {
     trackCtaClick("hero");
     expect(gtag).toHaveBeenCalledWith("event", "cta_click", { place: "hero" });
+    trackCtaClick("hero_aha");
+    expect(gtag).toHaveBeenCalledWith("event", "cta_click", { place: "hero_aha" });
   });
 
   it("sends section_view at most once per section per page load", () => {

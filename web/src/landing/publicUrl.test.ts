@@ -12,15 +12,15 @@ describe("public asset URLs", () => {
   });
 });
 
-describe("showcase tell links", () => {
+describe("aha tell links", () => {
   it("encodes the snapshot and tell so a copied address opens that analysis", () => {
     expect(
       tellAnalysisHref({
-        snapshot: "2025-w22",
-        tell: "ATL|2025|player_off:00-0036970:Kyle Pitts|personnel_11|early_down|pass|low",
+        snapshot: "2026-w16-partial",
+        tell: "CAR|2026|formation_PISTOL|early_down|rpo|high",
       }),
     ).toBe(
-      "?snapshot=2025-w22&tell=ATL%7C2025%7Cplayer_off%3A00-0036970%3AKyle+Pitts%7Cpersonnel_11%7Cearly_down%7Cpass%7Clow#tells",
+      "?snapshot=2026-w16-partial&tell=CAR%7C2026%7Cformation_PISTOL%7Cearly_down%7Crpo%7Chigh#tells",
     );
   });
 });

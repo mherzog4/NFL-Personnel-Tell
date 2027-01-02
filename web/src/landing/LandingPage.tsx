@@ -100,7 +100,7 @@ export function LandingPage() {
           <div className="lp-container hero-grid">
             <div className="hero-copy">
               <h1 className="hero-h1" data-reveal="load">
-                Film-verified NFL play-calling tells
+                Film verified NFL play calling tells
               </h1>
               <p className="hero-lede" data-reveal="load" style={delay(70)}>
                 For coaches, football analysts, and sports-tech engineers. Find the NFL personnel
